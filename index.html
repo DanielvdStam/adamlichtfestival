@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lichtfestival wandelroutes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: een avondwandeling, helder en praktisch, licht op donker water
+   IDEA: een donkere nachtkaart van de oostelijke grachten met een eigen kunstwerken-logboek
+   PICTURE: de kaart zelf, groot bovenaan, versleepbaar; kunstwerken openen als kaartje onderin
+   COLOUR and TYPE: diep groen-zwart nachtwater, roze lichtpunten, vier routekleuren; Syne + Inter
+   LAYOUT: titel, kaart + route, kunstwerken-logboek, praktisch */
+:root{color-scheme:dark;--bg:#0c1416;--land:#132124;--water:#1c4a51;--street:#29393c;--ink:#eef6f4;--mut:#9fb6b2;--line:#24363a;--acc:#ff5c8a;--card:#111d20}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+a{color:#7fe7dc}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#16262a;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:500}
+.btn.on{background:var(--acc);color:#1a0710;border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:12px}
+.top h1{font-size:clamp(30px,6vw,48px);font-weight:800}
+.top p{margin:10px 0 0;color:var(--mut);max-width:62ch}
+</style>
+<header class="band top"><div class="wrap">
+<h1>Alle 19 lichtkunstwerken, gratis</h1>
+<p>Editie 15 · t/m 17 januari 2027 · elke avond 16:30–23:00 (31 dec tot 21:00). Kies een route, tik op een genummerd lichtpunt, vink af wat je gezien hebt.</p>
+</div></header>
+
+<style>
+.mapzone{padding-top:0}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.map{position:relative;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;width:100%}
+#lmap{position:absolute;inset:0;z-index:0;background:var(--land);font:inherit}
+.map.placing .leaflet-container{cursor:crosshair}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:1001}
+.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#0c1416e6;font-size:20px;cursor:pointer;display:grid;place-items:center;padding:0}
+.zoom button[aria-pressed=true]{background:#2f8cff;border-color:#2f8cff;color:#fff}
+.legend{position:absolute;left:10px;top:10px;font-size:13px;background:#0c1416d9;padding:6px 10px;border-radius:8px;color:var(--mut);z-index:1001;pointer-events:none}
+.near{position:absolute;left:10px;right:64px;bottom:30px;z-index:1001;background:#0c1416f0;border:1px solid #2f8cff;border-radius:10px;padding:8px 12px;font-size:14px;text-align:left;color:var(--ink);min-height:44px}
+.near.link{cursor:pointer}.near span{color:var(--mut)}
+.near[hidden]{display:none}
+.nacht{filter:invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.5)}
+.leaflet-container .leaflet-control-attribution{background:#0c1416cc;color:var(--mut);font-size:11px}
+.leaflet-control-attribution a{color:#7fe7dc}
+.pin span,.pin b{position:absolute;display:grid;place-items:center;font:700 12px/1 Inter,sans-serif;color:#1a0710}
+.pn{inset:0;border-radius:50%;background:var(--c);border:1.5px solid #fff;box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 22%,transparent)}
+.pn.sel{border-width:2.5px;box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 40%,transparent);font-size:14px}
+.pn.s,.pb.s{color:#eef6f4}
+.pp{inset:0;border-radius:50%;overflow:hidden;border:2.2px solid var(--c);box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 22%,transparent);background:#16262a}
+.pp.sel{border:3px solid #fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 40%,transparent)}
+.pp img{width:100%;height:100%;object-fit:cover;display:block}
+.pb{right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;background:var(--c);border:1.2px solid #fff;font-size:11px}
+.poi{display:grid!important;place-items:center;font:700 12px/1 Inter,sans-serif;color:#0c1416;background:#e8f0ef;border-radius:5px}
+.poi.i{background:#7fe7dc;border-radius:50%;font-style:italic}
+.placebar{position:absolute;z-index:1002;left:10px;right:64px;top:10px;background:var(--acc);color:#1a0710;border-radius:10px;padding:8px 10px 8px 14px;font-weight:600;display:none;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+.map.placing .placebar{display:flex}
+.placebar button{min-height:36px;border-radius:8px;border:0;background:#1a0710;color:#fff;padding:4px 12px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.chip{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:500}
+.chip i{width:12px;height:12px;border-radius:50%;flex:none}
+.chip[aria-pressed=true]{background:#1b2a2d;border-color:currentColor}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:26px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0;color:var(--mut);font-size:15px}
+.stats b{display:block;color:var(--ink);font-size:22px;font-family:Syne,sans-serif;white-space:nowrap}
+.card ol{margin:10px 0 14px;padding-left:22px}
+.vial{list-style:none;padding-left:0!important}.vb{background:none;border:0;padding:6px 0;min-height:36px;cursor:pointer;text-align:left;width:100%}.vb b{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1b2a2d;font-size:12px;margin-right:6px}
+.card li{margin:3px 0}
+.go{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:10px;background:var(--acc);color:#1a0710;font-weight:600;text-decoration:none;padding:10px 16px}
+.small{font-size:13px;color:var(--mut);margin:10px 0 0}
+</style>
+<section class="band mapzone"><div class="wrap">
+<div class="chips" id="chips" role="group" aria-label="Kies een route"></div>
+<div class="grid">
+  <div class="map" id="map">
+    <div id="lmap" role="region" aria-label="Kaart van de festivalroute"></div>
+    <div class="placebar"><span id="placetxt">Tik op de kaart waar het kunstwerk staat</span><button id="placecancel">Annuleer</button></div>
+    <div class="zoom"><button id="zin" aria-label="Inzoomen">+</button><button id="zout" aria-label="Uitzoomen">−</button><button id="zreset" aria-label="Alle kunstwerken in beeld" style="font-size:14px">⤢</button><button id="loc" aria-label="Mijn locatie" aria-pressed="false" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
+    <div class="legend">● kunstwerk · i infopunt · M metro</div>
+    <button class="near" id="near" hidden aria-live="polite"></button>
+  </div>
+  <aside class="card" id="route"></aside>
+</div>
+</div></section>
+
+<style>
+.loghead{display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between}
+h2.sec{font-size:clamp(24px,4vw,32px)}
+.prog{flex:1 1 240px;max-width:420px}
+.prog .bar{height:10px;border-radius:99px;background:#1b2a2d;overflow:hidden;margin-top:6px}
+.prog .bar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .4s}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.filters .btn[aria-pressed=true]{border-color:var(--ink);background:#1b2a2d}
+.arts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.art{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:left;cursor:pointer;width:100%;display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start}
+.art .n{grid-row:span 3;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#1a0710;font-size:14px;font-weight:700}
+.art.nopos .n{background:transparent;border:1.5px dashed var(--mut);color:var(--mut)}
+.art.seen .n{background:#3c5a5e;color:var(--ink)}
+.art h3{font-size:17px;font-family:Inter,sans-serif;font-weight:600}
+.art .num{color:var(--mut);font-weight:500;margin-right:4px}
+.art p{margin:0;font-size:14px;color:var(--mut)}
+.art .tag{font-size:12px;color:var(--ink);opacity:.8}
+.art.add{border-style:dashed;place-items:center;grid-template-columns:1fr;min-height:96px;color:var(--mut);font-weight:500}
+.hint{margin:22px 0 0;color:var(--mut);font-size:15px;max-width:70ch}
+#sync{font-size:13px;color:var(--mut)}
+</style>
+<section class="band" id="logboek"><div class="wrap">
+<div class="loghead">
+  <div><h2 class="sec">De 19 kunstwerken</h2><p class="small" id="sync" style="margin-top:6px">Opgeslagen op dit apparaat</p></div>
+  <div class="prog"><span id="progtxt">0 van 0 gezien</span><div class="bar"><i id="progbar" style="width:0"></i></div></div>
+</div>
+<div class="filters" id="filters" role="group" aria-label="Filter kunstwerken">
+  <button class="btn" data-f="all" aria-pressed="true">Alle</button>
+  <button class="btn" data-f="todo" aria-pressed="false">Nog te zien</button>
+  <button class="btn" data-f="seen" aria-pressed="false">Gezien</button>
+  <button class="btn" data-f="nopos" aria-pressed="false">Zonder plek</button>
+</div>
+<div class="arts" id="arts"></div>
+<p class="hint" id="orph"></p>
+</div></section>
+
+<style>
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;max-height:56vh;overflow:auto;background:#0f1b1e;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #0009;padding:8px max(4vw,16px) calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .28s ease}
+.sheet.open{transform:none}
+@media(min-width:861px){.sheet{left:auto;right:24px;bottom:24px;width:440px;border-radius:16px;border:1px solid var(--line);max-height:80vh}}
+.grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
+.sh-top{display:flex;gap:10px;align-items:start}
+.sh-top h3{font-size:23px;flex:1}
+.x{width:44px;height:44px;flex:none;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:20px}
+.meta{margin:6px 0 0;color:var(--mut);font-size:15px}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink);margin-top:8px}
+.desc{margin:12px 0 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.stars{display:flex;gap:2px;margin-top:12px;align-items:center}
+.stars button{width:40px;height:44px;border:0;background:none;cursor:pointer;font-size:26px;color:#3c5a5e;padding:0}
+.stars button.on{color:#ffd1dc}
+.stars span{font-size:13px;color:var(--mut);margin-left:6px}
+.sheet label{display:block;font-size:13px;color:var(--mut);margin:14px 0 4px}
+.sheet textarea,.sheet input{width:100%;font-size:16px;background:#0c1416;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.sheet textarea{min-height:90px;resize:vertical}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:16px}
+.del{color:#ffb3c4}
+.gal{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:12px 0 4px;padding-bottom:4px}
+.gal>*{flex:none;scroll-snap-align:start;height:150px;border-radius:12px;position:relative;overflow:hidden}
+.gal .ph{width:200px;border:0;padding:0;cursor:zoom-in;background:#16262a}
+.gal .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.gal .rm{position:absolute;right:6px;top:6px;min-width:36px;height:36px;border-radius:99px;border:0;background:#0c1416d9;color:#fff;cursor:pointer;padding:0 10px;font-size:14px}
+.gal .addph{width:150px;border:1.5px dashed var(--mut);background:transparent;color:var(--mut);cursor:pointer;display:grid;place-items:center;text-align:center;padding:10px;font-weight:500}
+.lb{position:fixed;inset:0;z-index:40;background:#000e;display:none;place-items:center;padding:16px;cursor:zoom-out}
+.lb.open{display:grid}.lb img{max-width:100%;max-height:100%;border-radius:8px}
+.art img.n{object-fit:cover;padding:0;border:2px solid var(--acc)}
+.art.seen img.n{border-color:#3c5a5e}
+.upl{font-size:13px;color:var(--mut);margin:4px 0 0}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="false" aria-labelledby="sh-title"></div>
+<div class="lb" id="lb" role="dialog" aria-label="Foto groot"><img id="lbimg" alt=""></div>
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+
+<style>
+.prac{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:14px}
+.prac div{border-top:2px solid var(--line);padding-top:10px}
+.prac b{display:block;margin-bottom:2px}
+.prac span{color:var(--mut);font-size:15px}
+footer{color:var(--mut);font-size:14px;padding-bottom:120px!important}
+footer ul{padding-left:18px}
+</style>
+<section class="band"><div class="wrap">
+<h2 class="sec">Handig om te weten</h2>
+<div class="prac">
+  <div><b>Gratis te bekijken</b><span>Alle werken staan in de openbare ruimte. Alleen de audiotour (€ 7,99) en rondvaarten kosten geld.</span></div>
+  <div><b>Light Nights</b><span>Za 12 en za 19 december: performances, verhalenvertellers en workshops langs de route.</span></div>
+  <div><b>Infopunten</b><span>Amstel 1 (ingang Zwanenburgwal) en de Middenkom van Centraal. Do–zo 16:30–21:00, in de kerstvakantie dagelijks; dicht 25 en 31 dec.</span></div>
+  <div><b>Route-lengte</b><span>Officieel ± 4,5 km; vanaf Centraal Station ± 5,8 km. Afstanden hier zijn berekend over de getekende routelijn, dus ongeveer.</span></div>
+</div>
+</div></section>
+
+<footer class="band"><div class="wrap">
+Bronnen:
+<ul>
+<li><a href="https://mokumtour.nl/amsterdam-light-festival-route">Mokum Tour – gratis routekaart met alle 19 posities</a></li>
+<li><a href="https://amsterdamlightfestival.com/en/news/meet-the-artists-of-edition-15">Amsterdam Light Festival – de kunstenaars van editie 15</a> · <a href="https://amsterdamlightfestival.com/en/faq-general">FAQ</a></li>
+<li><a href="https://www.ams-oost.nl/artikel/amsterdam-light-festival-vijftiende-editie-geopend">AMS.Oost</a> · <a href="https://www.nhnieuws.nl/nieuws/365869/light-festival-is-weer-van-start-mooi-om-als-amsterdammer-hier-te-staan">NH Nieuws</a> · <a href="https://www.hollandtimes.nl/2026-edition-8-november/amsterdam-after-dark-fifteen-years-of-light-and-imagination/">Holland Times</a></li>
+<li><a href="https://www.amsterdam.nl/nieuws/nieuwsoverzicht/bijzondere-lichtkunst-gevel-stadhuis/">Gemeente Amsterdam – Schaduwlevens</a> · <a href="https://www.nemosciencemuseum.nl/en/to-do/event/amsterdam-light-festival">NEMO – Liquid Reveries</a></li>
+</ul>
+Kaart: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers, getoond met <a href="https://leafletjs.com">Leaflet</a>. Je notities en vinkjes staan in je eigen account (alleen voor jou zichtbaar) of, zonder account, op dit apparaat.
+</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<style>.glow{animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-36}}</style>
+</body>
+</html>
