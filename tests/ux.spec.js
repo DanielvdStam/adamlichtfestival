@@ -80,3 +80,33 @@ test('route kiezen werkt', async ({ page }) => {
   await geenHorizontaalScrollen(page);
   expect(fouten).toEqual([]);
 });
+
+test('kaart laat altijd een strook vrij om de pagina te scrollen', async ({ page }) => {
+  await open(page);
+  const { kaart, vh } = await page.evaluate(() => ({ kaart: document.getElementById('map').getBoundingClientRect().height, vh: innerHeight }));
+  // Wie met de vinger over de kaart veegt, verschuift de kaart. Er moet dus scherm over zijn om de pagina te pakken.
+  expect(vh - kaart, `kaart is ${Math.round(kaart)}px hoog op een scherm van ${vh}px`).toBeGreaterThanOrEqual(96);
+});
+
+test('kunstwerkpaneel: belangrijkste knoppen zonder scrollen in beeld', async ({ page }) => {
+  await open(page);
+  await page.locator('#arts .art').first().click();
+  await expect(page.locator('#sheet')).toHaveClass(/open/);
+  await page.waitForTimeout(400);
+  await expect(page.locator('#sheet [data-act="seen"]'), '"Markeer als gezien" valt buiten het paneel').toBeInViewport({ ratio: 1 });
+  const { onder, sheetOnder } = await page.evaluate(() => ({
+    onder: document.querySelector('#sheet [data-act="seen"]').getBoundingClientRect().bottom,
+    sheetOnder: document.getElementById('sheet').getBoundingClientRect().bottom,
+  }));
+  expect(onder, '"Markeer als gezien" staat onder de rand van het paneel').toBeLessThanOrEqual(sheetOnder);
+});
+
+test('kaartknoppen hebben even grote iconen', async ({ page }) => {
+  await open(page);
+  const maten = await page.evaluate(() => [...document.querySelectorAll('.zoom button')].map((b) => {
+    const r = document.createRange(); r.selectNodeContents(b); const box = (b.querySelector('svg') || r).getBoundingClientRect();
+    return { id: b.id, h: Math.round(Math.max(box.width, box.height)) };
+  }));
+  const grootste = Math.max(...maten.map((m) => m.h));
+  for (const m of maten) expect(m.h, `icoon van #${m.id} is ${m.h}px, de grootste is ${grootste}px`).toBeGreaterThanOrEqual(grootste * 0.75);
+});
