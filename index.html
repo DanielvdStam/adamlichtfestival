@@ -17,7 +17,7 @@
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0;overflow-wrap:break-word;hyphens:manual}
 .band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 a{color:#7fe7dc}
@@ -36,7 +36,7 @@ button,input,textarea{font:inherit;color:inherit}
 .top p{margin:10px 0 0;color:var(--mut);max-width:62ch}
 </style>
 <header class="band top"><div class="wrap">
-<h1>Alle 19 lichtkunstwerken, gratis</h1>
+<h1>Alle 19 licht&shy;kunst&shy;werken, gratis</h1>
 <p>Editie 15 · t/m 17 januari 2027 · elke avond 16:30–23:00 (31 dec tot 21:00). Kies een route, tik op een genummerd lichtpunt, vink af wat je gezien hebt.</p>
 </div></header>
 
@@ -44,7 +44,7 @@ button,input,textarea{font:inherit;color:inherit}
 .mapzone{padding-top:0}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-.map{position:relative;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;width:100%}
+.map{position:relative;isolation:isolate;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;width:100%}
 #lmap{position:absolute;inset:0;z-index:0;background:var(--land);font:inherit}
 .map.placing .leaflet-container{cursor:crosshair}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:1001}
