@@ -17,7 +17,7 @@
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0;overflow-wrap:break-word;hyphens:manual}
 .band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 a{color:#7fe7dc}
@@ -36,7 +36,7 @@ button,input,textarea{font:inherit;color:inherit}
 .top p{margin:10px 0 0;color:var(--mut);max-width:62ch}
 </style>
 <header class="band top"><div class="wrap">
-<h1>Alle 19 lichtkunstwerken, gratis</h1>
+<h1>Alle 19 licht&shy;kunst&shy;werken, gratis</h1>
 <p>Editie 15 · t/m 17 januari 2027 · elke avond 16:30–23:00 (31 dec tot 21:00). Kies een route, tik op een genummerd lichtpunt, vink af wat je gezien hebt.</p>
 </div></header>
 
@@ -44,7 +44,7 @@ button,input,textarea{font:inherit;color:inherit}
 .mapzone{padding-top:0}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-.map{position:relative;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;width:100%}
+.map{position:relative;isolation:isolate;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;max-height:min(78vh,calc(100svh - 112px));width:100%}
 #lmap{position:absolute;inset:0;z-index:0;background:var(--land);font:inherit}
 .map.placing .leaflet-container{cursor:crosshair}
 .zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:1001}
@@ -90,7 +90,7 @@ button,input,textarea{font:inherit;color:inherit}
   <div class="map" id="map">
     <div id="lmap" role="region" aria-label="Kaart van de festivalroute"></div>
     <div class="placebar"><span id="placetxt">Tik op de kaart waar het kunstwerk staat</span><button id="placecancel">Annuleer</button></div>
-    <div class="zoom"><button id="zin" aria-label="Inzoomen">+</button><button id="zout" aria-label="Uitzoomen">−</button><button id="zreset" aria-label="Alle kunstwerken in beeld" style="font-size:14px">⤢</button><button id="loc" aria-label="Mijn locatie" aria-pressed="false" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
+    <div class="zoom"><button id="zin" aria-label="Inzoomen">+</button><button id="zout" aria-label="Uitzoomen">−</button><button id="zreset" aria-label="Alle kunstwerken in beeld" title="Alle kunstwerken in beeld"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="loc" aria-label="Mijn locatie" aria-pressed="false" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
     <div class="legend">● kunstwerk · i infopunt · M metro</div>
     <button class="near" id="near" hidden aria-live="polite"></button>
   </div>
@@ -139,6 +139,23 @@ h2.sec{font-size:clamp(24px,4vw,32px)}
 .sheet.open{transform:none}
 @media(min-width:861px){.sheet{left:auto;right:24px;bottom:24px;width:440px;border-radius:16px;border:1px solid var(--line);max-height:80vh}}
 .grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 10px}
+/* Telefoon: wat je onderweg doet (gezien, erheen lopen, waarderen) staat direct onder de titel, foto's en tekst daarna */
+@media(max-width:860px){
+ .sheet{display:flex;flex-direction:column}
+ .sheet>*{flex:none}
+ .sheet .badge{align-self:flex-start}
+ .sheet .row{order:1}.sheet .stars{order:2}.sheet .gal{order:3}.sheet .upl{order:4}.sheet .desc{order:5}.sheet .small{order:6}
+ .sheet label,.sheet input,.sheet textarea{order:7}.sheet .nav{order:8}
+}
+/* Lage schermen (o.a. buitenscherm razr: 480×354) */
+@media(max-width:860px) and (max-height:500px){
+ .sheet{max-height:68svh;padding-top:2px}
+ .grab{margin:2px auto 6px}
+ .sh-top h3{font-size:19px}
+ .meta{font-size:14px;margin-top:2px}
+ .sheet .row{margin-top:10px}.sheet .stars{margin-top:4px}
+ .gal>*{height:104px}.gal .ph{width:140px}.gal .addph{width:140px;font-size:14px}
+}
 .sh-top{display:flex;gap:10px;align-items:start}
 .sh-top h3{font-size:23px;flex:1}
 .x{width:44px;height:44px;flex:none;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:20px}
