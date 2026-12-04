@@ -11,6 +11,11 @@ Een gratis, statische website met een interactieve kaart van **Amsterdam Light F
 - `js/app.js`: kaart, routes, logboek (gezien, sterren, notities), eigen foto's per kunstwerk, eigen kunstwerken toevoegen en op de kaart zetten, voorlezen via `speechSynthesis`.
 - `.github/workflows/pages.yml`: publiceert naar GitHub Pages bij een push naar `main`.
 
+## Branches
+- `develop`: ontwikkelbranch. Hier wordt gewerkt (direct of via feature-branches die hierin samengevoegd worden).
+- `main`: productie. Alles wat hier binnenkomt, gaat live op https://danielvdstam.github.io/adamlichtfestival/.
+- Naar productie gaat via een pull request `develop` → `main` (`gh pr create --base main --head develop`). `main` is beschermd: niet direct pushen, geen force-push.
+
 Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL's van maximaal 420 px.
 
 ## Herkomst van de gegevens
@@ -41,6 +46,7 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 4. **Optioneel**: een kunstenaar zoeken voor de drie werken zonder kunstenaar, en data.js bijwerken.
 
 ## Werkwijze
+- Werk op `develop`, nooit direct op `main`.
 - Test met Playwright op 390 px en op desktopbreedte: geen horizontaal scrollen, geen JS-fouten, foto toevoegen en herladen.
 - Wijzigingen in kleine commits met Nederlandstalige berichten.
 - De UX-designer-skill (`ux-designer`) is bedoeld voor ontwerp- en reviewvragen over deze site.
