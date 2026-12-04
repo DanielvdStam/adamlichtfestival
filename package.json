@@ -1,0 +1,13 @@
+{
+  "name": "adamlichtfestival",
+  "private": true,
+  "scripts": {
+    "serve": "python3 -m http.server 8080",
+    "test": "playwright test",
+    "test:razr": "playwright test --project='Razr 60 binnen' --project='Razr 60 buiten'",
+    "rapport": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
