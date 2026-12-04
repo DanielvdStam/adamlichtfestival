@@ -47,10 +47,10 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 
 ## Werkwijze
 - Werk op `develop`, nooit direct op `main`.
-- **Na elke wijziging: `npm test`.** Dat draait `tests/ux.spec.js` op 11 toestellen (zie `playwright.config.js`): de twee schermen van Daniels Motorola razr 60, iPhone SE/15/15 Pro Max, Galaxy S24 en A-serie, Pixel 7, iPad Mini, laptop en desktop. Het checkt: geen JS-fouten, geen horizontaal scrollen en geen verborgen uitzoomen (innerWidth > schermbreedte), tikdoelen ≥ 40 px, het kunstwerkpaneel past en de ✕ is echt aan te tikken. `npm run test:razr` draait alleen de Razr.
-- **De razr 60 moet altijd werken**, op beide schermen. Het buitenscherm (~352×290 CSS-px) is het krapste scherm in de lijst: test daar eerst.
+- **Na elke wijziging: `npm test`.** Dat draait `tests/ux.spec.js` op 11 toestellen (zie `playwright.config.js`): de twee schermen van Daniels Motorola razr 60 Ultra (binnen 373×794, buiten 480×354, gemeten), iPhone SE/15/15 Pro Max, Galaxy S24 en A-serie, Pixel 7, iPad Mini, laptop en desktop. Het checkt: geen JS-fouten, geen horizontaal scrollen en geen verborgen uitzoomen (innerWidth > schermbreedte), tikdoelen ≥ 40 px, het kunstwerkpaneel past en de ✕ is echt aan te tikken. `npm run test:razr` draait alleen de Razr.
+- **De razr 60 Ultra moet altijd werken**, op beide schermen. Het buitenscherm (480×354 CSS-px) is het laagste scherm in de lijst: test daar eerst.
+- **Testen op de echte telefoon** (via USB, adb): `adb reverse tcp:8080 tcp:8080`, Chrome starten met `adb shell am start [--display 1] -a android.intent.action.VIEW -d http://localhost:8080/ com.android.chrome` (`--display 1` = buitenscherm), en dan via CDP: `adb forward tcp:9222 localabstract:chrome_devtools_remote_$(adb shell pidof com.android.chrome)` en Playwright `chromium.connectOverCDP("http://localhost:9222")`. Raak alleen het eigen tabblad aan.
 - **UX meekijken:** bij elke zichtbare wijziging de schermafbeeldingen in `test-results/` bekijken (minstens beide Razr-schermen en de desktop) en de `ux-designer`-skill gebruiken om ze te beoordelen voordat er gecommit wordt.
-- De Razr-maten zijn nog **schattingen**. Meet ze met `meet.html` op de telefoon en werk `playwright.config.js` bij.
 - WebKit (iPhone/Safari) draait lokaal pas na `sudo npx playwright install-deps webkit`, daarna `WEBKIT=1 npm test`. Tot dan draaien de iPhone-maten lokaal in Chromium. Op GitHub (`.github/workflows/test.yml`) draait WebKit wel echt, bij elke push naar `develop` en bij elke pull request.
 - Nog niet getest: foto toevoegen en herladen. Dat moet er nog bij.
 - Wijzigingen in kleine commits met Nederlandstalige berichten.

@@ -1,18 +1,19 @@
 // @ts-check
 // Devicetests voor de lichtfestivalsite. Draai met `npm test`.
 // Toestellen: de meest gebruikte schermmaten in NL (iPhone, Samsung, Pixel, iPad, laptop/desktop)
-// plus de twee schermen van de Motorola razr 60 van de eigenaar.
+// plus de twee schermen van de Motorola razr 60 Ultra van de eigenaar.
 const { defineConfig, devices } = require('@playwright/test');
 
-// Razr 60: paneel binnen 1080×2640, buiten 1056×1066. De CSS-viewports hieronder zijn
-// SCHATTINGEN (devicePixelRatio 3, minus statusbalk en adresbalk van Chrome).
-// Meet ze op de telefoon met meet.html en pas ze dan hier aan.
-const razr = (width, height) => ({
+// Motorola razr 60 Ultra van de eigenaar, GEMETEN op 4 dec. 2026 via adb in Chrome 158
+// (innerWidth/innerHeight met adresbalk zichtbaar). Binnen: paneel 1224×2992, DPR 3,275.
+// Buiten: paneel 1080×1272, DPR 2,25; de camera-uitsparing valt buiten Chromes viewport.
+const RAZR_UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36';
+const razr = (width, height, deviceScaleFactor) => ({
   viewport: { width, height },
-  deviceScaleFactor: 3,
+  deviceScaleFactor,
   isMobile: true,
   hasTouch: true,
-  userAgent: devices['Pixel 7'].userAgent,
+  userAgent: RAZR_UA,
   browserName: 'chromium',
 });
 
@@ -36,8 +37,8 @@ module.exports = defineConfig({
     reuseExistingServer: true,
   },
   projects: [
-    { name: 'Razr 60 binnen', use: razr(360, 800) },
-    { name: 'Razr 60 buiten', use: razr(352, 290) },
+    { name: 'Razr 60 Ultra binnen', use: razr(373, 794, 3.275) },
+    { name: 'Razr 60 Ultra buiten', use: razr(480, 354, 2.25) },
     { name: 'iPhone SE', use: ios('iPhone SE (3rd gen)') },
     { name: 'iPhone 15', use: ios('iPhone 15') },
     { name: 'iPhone 15 Pro Max', use: ios('iPhone 15 Pro Max') },
