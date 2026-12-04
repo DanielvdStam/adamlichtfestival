@@ -36,6 +36,7 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
    gh api -X POST repos/{owner}/lichtfestival-wandelroutes/pages -f build_type=workflow
    ```
    Daarna draait de workflow en staat de site op `https://<user>.github.io/lichtfestival-wandelroutes/`.
+   *Stand 4 dec. 2026:* de code staat in de (privé) repo `DanielvdStam/adamlichtfestival`, niet onder de naam hierboven. Pages staat nog **uit**, dus de eerste workflow-run faalde bij `configure-pages` ("Get Pages site failed"). Te doen: Settings → Pages → Source: **GitHub Actions** (bij een gratis account eerst de repo openbaar maken), dan `gh run rerun --failed` of `gh workflow run pages.yml`. De site komt dan op `https://danielvdstam.github.io/adamlichtfestival/`. Lokaal bekijken: `python3 -m http.server 8080`.
 3. **Foto's naar IndexedDB.** localStorage raakt bij veel foto's vol.
 4. **Optioneel**: een kunstenaar zoeken voor de drie werken zonder kunstenaar, en data.js bijwerken.
 
