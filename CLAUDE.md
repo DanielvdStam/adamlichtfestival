@@ -21,7 +21,7 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 - Geen officiële festivalfoto's gebruiken: die zijn auteursrechtelijk beschermd. Gebruikers voegen zelf foto's toe, en per werk staat er een link naar Google Afbeeldingen.
 
 ## Openstaande taken (in deze volgorde)
-1. **Echte kaart.** Vervang de zelfgetekende SVG-kaart in `js/app.js` door Leaflet 1.9.4 (cdnjs) met CARTO `dark_all`-tegels en OSM/CARTO-attributie. Plan:
+1. **Echte kaart.** Vervang de zelfgetekende SVG-kaart in `js/app.js` door Leaflet 1.9.4 (cdnjs) met CARTO `dark_all`-tegels en OSM/CARTO-attributie. *(Gedaan; CARTO bleek in dec. 2026 een API-sleutel te vragen, dus nu standaard OSM-tegels die met een CSS-filter `.nacht` donker gemaakt worden.)* Plan:
    - layerGroups voor routes, pins en POI's (metro, infopunten, CS);
    - pins als `L.divIcon`: een nummerrondje, of de eigen foto als rond pinnetje met het nummer als badge;
    - `map.on('click')` voor "plaats op kaart";

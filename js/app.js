@@ -55,8 +55,9 @@ let cur=(()=>{try{return localStorage.getItem('alf-route')||'A'}catch(e){return 
 let placing=null,openId=null,filt='all';
 const map=L.map('lmap',{zoomControl:false,scrollWheelZoom:false,minZoom:12,maxZoom:19,maxBounds:[[52.30,4.80],[52.45,5.02]],tap:false}).setView([52.3695,4.9070],15);
 map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,
- attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+/* Standaard OSM-tegels, via CSS (.nacht) donker gemaakt. CARTO dark_all vraagt sinds 2026 een API-sleutel. */
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,className:'nacht',
+ attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers'}).addTo(map);
 const routeL=L.layerGroup().addTo(map),poiL=L.layerGroup().addTo(map),pinL=L.layerGroup().addTo(map),meL=L.layerGroup().addTo(map);
 /* scrollwiel alleen na focus, zodat de pagina gewoon scrolt */
 map.on('focus click',()=>map.scrollWheelZoom.enable());
