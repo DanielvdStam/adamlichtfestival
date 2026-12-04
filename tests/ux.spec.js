@@ -24,7 +24,7 @@ async function open(page) {
 
 /** Opent het eerste kunstwerk via de lijst van de gekozen route. */
 async function openArt(page) {
-  await page.locator('#route details summary').click();
+  await page.locator('#route summary', { hasText: 'kunstwerken op deze route' }).click();
   await page.locator('#route .vb').first().click();
   await expect(page.locator('#sheet')).toHaveClass(/open/);
 }
@@ -148,7 +148,7 @@ test('logboek: lijst, voortgang en filters', async ({ page }, info) => {
 
 test('wandelmodus: kaart, kaartjes en knoppen passen zonder overlap', async ({ page }, info) => {
   const fouten = await open(page);
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await expect(page.locator('#hudtop')).toContainText('Little Light');
   await page.waitForTimeout(500);
   await geenHorizontaalScrollen(page);

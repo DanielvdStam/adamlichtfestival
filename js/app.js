@@ -188,6 +188,7 @@ function flash(text) { announce(text); const el = $('undo'); $('undotxt').textCo
 let cur = (() => { try { return localStorage.getItem('alf-route') || 'A'; } catch { return 'A'; } })();
 if (!R.some((r) => r.id === cur)) cur = 'A';
 const entry = { mode: 'begin', k: 0, rev: false };
+let startMoreOpen = false;
 
 $('chips').innerHTML = R.map((r) => `<button class="chip" data-id="${r.id}" aria-pressed="false"><i style="background:${r.c}"></i>${esc(r.n)} <span class="muted" style="font-weight:400">${(routeGeo(r.id).m / 1000).toFixed(1).replace('.', ',')} km</span></button>`).join('');
 $('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) pick(b.dataset.id); });
@@ -211,13 +212,17 @@ function renderRoute() {
   </div>
   <p class="small" style="margin-top:0">Van <b>${esc(from.n)}</b> naar <b>${esc(to.n)}</b> · tempo ${PACES[prefs.pace].n.toLowerCase()} (± ${String(PACES[prefs.pace].kmh).replace('.', ',')} km/u), ${Math.round(prefs.dwell / 60)} min per werk</p>
   <form class="startopts" id="startform">
-    <fieldset class="seg"><legend>Waar begin je?</legend>
-      ${[['begin', 'Bij ' + from.n], ['gps', 'Vanaf mijn locatie'], ['werk', 'Bij een kunstwerk']].map(([v, t]) => `<label><input type="radio" name="mode" value="${v}" ${entry.mode === v ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}
-    </fieldset>
-    ${entry.mode === 'werk' ? `<label class="vh" for="entryk">Instappen bij</label><select id="entryk">${ids.map((id, k) => `<option value="${k}" ${k === entry.k ? 'selected' : ''}>${noOf(id)}. ${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</option>`).join('')}</select>` : ''}
-    ${entry.mode === 'gps' ? `<p class="notice">Je locatie wordt naar de routeringsdienst van FOSSGIS gestuurd om de aansluiting op de route te berekenen. Er wordt niets bewaard in deze app.</p>` : ''}
-    <label class="check"><input type="checkbox" id="rev" ${entry.rev ? 'checked' : ''}> Andersom lopen</label>
-    <button class="btn pri wide" type="submit">${icon('wandel')} Start wandeling</button>
+    <button class="btn pri wide cta" type="submit">${icon('wandel')} Start wandeling${entry.mode === 'begin' && !entry.rev ? ` bij ${esc(from.n)}` : ''}</button>
+    <details class="more" id="startmore" ${entry.mode !== 'begin' || entry.rev || startMoreOpen ? 'open' : ''}><summary>Andere startplek of richting</summary>
+      <div class="startopts">
+        <fieldset class="seg"><legend>Waar begin je?</legend>
+          ${[['begin', 'Bij ' + from.n], ['gps', 'Vanaf mijn locatie'], ['werk', 'Bij een kunstwerk']].map(([v, t]) => `<label><input type="radio" name="mode" value="${v}" ${entry.mode === v ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}
+        </fieldset>
+        ${entry.mode === 'werk' ? `<label class="vh" for="entryk">Instappen bij</label><select id="entryk">${ids.map((id, k) => `<option value="${k}" ${k === entry.k ? 'selected' : ''}>${noOf(id)}. ${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</option>`).join('')}</select>` : ''}
+        ${entry.mode === 'gps' ? `<p class="notice">Je locatie wordt naar de routeringsdienst van FOSSGIS gestuurd om de aansluiting op de route te berekenen. Er wordt niets bewaard in deze app.</p>` : ''}
+        <label class="check"><input type="checkbox" id="rev" ${entry.rev ? 'checked' : ''}> Andersom lopen</label>
+      </div>
+    </details>
   </form>
   <div id="entrymsg"></div>
   <details class="more"><summary>De ${ids.length} kunstwerken op deze route</summary>
@@ -231,6 +236,7 @@ $('route').addEventListener('change', (e) => {
   else if (e.target.id === 'rev') { entry.rev = e.target.checked; entry.k = 0; renderRoute(); $('rev').focus(); }
 });
 $('route').addEventListener('click', (e) => { const b = e.target.closest('.vb'); if (b) openSheet(b.dataset.id); });
+$('route').addEventListener('toggle', (e) => { if (e.target.id === 'startmore') startMoreOpen = e.target.open; }, true);
 $('route').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
@@ -315,8 +321,9 @@ function showProposal(p, host) {
     <div class="stats"><div><b>${fmtDist(walkM)}</b>lopen</div><div><b>${fmtMin(walkS)}</b>looptijd</div><div><b>± ${fmtMin(totalS)}</b>met kijken</div><div><b>${p.stops.length}</b>werken</div></div>
     <p class="small" style="margin-top:0">Start: <b>${esc(p.start.n)}</b>${p.end ? ` · Eind: <b>${esc(p.end.n)}</b>` : ' · Geen vast eindpunt'}</p>
     ${p.note ? `<p class="msg warn">${esc(p.note)}</p>` : ''}
+    ${p.kind === 'eigen' ? '<p class="small" style="margin-top:0">Volgorde berekend met een heuristiek: kort, maar niet gegarandeerd de kortst mogelijke.</p>' : ''}
     <ol class="vial">${p.stops.map((id) => `<li><button class="vb${S().seen[id] ? ' seen' : ''}" data-id="${id}" type="button"><b>${noOf(id)}</b>${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</button></li>`).join('')}</ol>
-    ${p.excluded?.length ? `<p class="msg">Niet in deze route: ${p.excluded.map((id) => `${noOf(id)}. ${esc(byId(id).t)}`).join(', ')}${p.excludedWhy ? ` <span class="muted">(${esc(p.excludedWhy)})</span>` : ''}</p>` : ''}
+    ${p.excluded?.length ? `<details class="more"><summary>${p.excluded.length} ${p.excluded.length === 1 ? 'werk' : 'werken'} niet in deze route${p.excludedWhy ? ` (${esc(p.excludedWhy)})` : ''}</summary><p class="small" style="margin-top:0">Niet in deze route: ${p.excluded.map((id) => `${noOf(id)}. ${esc(byId(id).t)}`).join(', ')}</p></details>` : ''}
     <div class="row" style="margin-top:12px">
       <button class="btn pri" type="button" data-p="go">${icon('wandel')} Start deze wandeling</button>
       ${p.extend ? `<button class="btn" type="button" data-p="extend">Neem ook de ${p.excluded.length} overgeslagen werken mee</button>` : ''}
@@ -466,7 +473,7 @@ async function computePersonal() {
     kind: 'eigen', title: 'Mijn route', stops: res.stops, start: { p: start.p, n: start.n }, end: end ? { p: end.p, n: end.n } : null,
     legs: rr.legs, pace: prefs.pace, dwell: prefs.dwell,
     excluded, excludedWhy: res.unreachable.length ? 'niet bereikbaar te voet' : budget ? 'past niet in je tijd' : '',
-    note: [rr.err ? 'De looproute kon niet worden berekend (' + ROUTE_FOUT[rr.err] + ') De lijnen zijn schematisch.' : '', 'De volgorde is met een heuristiek berekend: kort, maar niet gegarandeerd de kortst mogelijke.'].filter(Boolean).join(' '),
+    note: rr.err ? 'De looproute kon niet worden berekend (' + ROUTE_FOUT[rr.err] + ') De lijnen zijn schematisch.' : '',
   }, 'proposal');
 }
 

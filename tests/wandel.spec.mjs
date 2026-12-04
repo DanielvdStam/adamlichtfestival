@@ -26,7 +26,7 @@ const routeCalls = (calls) => calls.filter((c) => c.ep === 'route');
 test('starten vanaf het vaste vertrekpunt: geen netwerk nodig, geen Google Maps', async ({ context, page }) => {
   const { calls, err } = await setup({ context, page });
   await expect(page.locator('a[href*="google.com/maps"]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await expect(tabBtn(page, 'wandel')).toHaveAttribute('aria-current', 'page');
   await expect(hud(page)).toContainText('Little Light, Big Hope');
   await expect(hud(page)).toContainText('0 van 19');
@@ -38,12 +38,13 @@ test('starten vanaf het vaste vertrekpunt: geen netwerk nodig, geen Google Maps'
 
 test('starten vanaf een willekeurige GPS-locatie: aansluiting op de route', async ({ context, page }) => {
   const { calls, err } = await setup({ context, page, gps: GEO.visit.leap });
+  await page.getByText('Andere startplek of richting').click();
   await page.getByRole('radio', { name: 'Vanaf mijn locatie' }).check();
   await expect(page.locator('#route .notice')).toContainText('FOSSGIS');
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await expect(proposal(page)).toBeVisible();
   await expect(proposal(page)).toContainText('Jouw locatie');
-  await expect(proposal(page)).toContainText('Niet in deze route'); // werken vóór het instappunt worden genoemd
+  await expect(proposal(page)).toContainText('niet in deze route'); // werken vóór het instappunt worden genoemd
   expect(calls.some((c) => c.ep === 'sources_to_targets')).toBe(true);
   await startProposal(page);
   await expect(hud(page)).toContainText('The Leap');
@@ -96,7 +97,7 @@ test('bezochte werken uitsluiten en zelf gekozen werken', async ({ context, page
 test('afwijken van de route en gecontroleerd herberekenen', async ({ context, page }) => {
   const { calls, err } = await setup({ context, page });
   await page.evaluate(() => { window.__alf.NAV.offMinMs = 0; window.__alf.NAV.recalcGapMs = 60000; });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await expect(hud(page)).toContainText('Little Light');
   for (let k = 0; k < 4; k++) { await setGps(context, [NAAST_ROUTE[0], NAAST_ROUTE[1] + k * 0.00001]); await page.waitForTimeout(350); }
   await expect(page.locator('#hudbot')).toContainText('Route aangepast');
@@ -113,19 +114,20 @@ test('afwijken van de route en gecontroleerd herberekenen', async ({ context, pa
 
 test('onnauwkeurige GPS wordt gemeld en niet gebruikt', async ({ context, page }) => {
   await setup({ context, page });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await setGps(context, NAAST_ROUTE, 250);
   await expect(page.locator('#hudbot .gpsline')).toContainText('GPS onnauwkeurig');
 });
 
 test('geweigerde GPS-toestemming: duidelijke melding, app blijft bruikbaar', async ({ context, page }) => {
   const { err } = await setup({ context, page, perm: false });
+  await page.getByText('Andere startplek of richting').click();
   await page.getByRole('radio', { name: 'Vanaf mijn locatie' }).check();
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await expect(page.locator('#entrymsg')).toContainText(/toestemming|niet te bepalen/);
   // zonder GPS kan de vaste route gewoon
   await page.getByRole('radio', { name: 'Bij Centraal Station' }).check();
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /Start wandeling/ }).click();
   await expect(hud(page)).toContainText('Little Light');
   await expect(page.locator('#hudbot .gpsline')).toContainText(/toestemming|GPS/);
   expect(err.filter((e) => !/Geolocation|permission/i.test(e))).toEqual([]);
@@ -145,7 +147,7 @@ test('routeringsdienst onbereikbaar of limiet bereikt: nette melding, vaste rout
 
 test('limiet bereikt bij herberekenen: vorige route blijft staan', async ({ context, page }) => {
   const { calls } = await setup({ context, page, fail: 'limiet' });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await page.locator('#hudbot [data-w=more]').click();
   await page.getByRole('button', { name: /Herbereken route/ }).click();
   await expect(page.locator('#hudbot')).toContainText('te veel aanvragen');
@@ -155,7 +157,7 @@ test('limiet bereikt bij herberekenen: vorige route blijft staan', async ({ cont
 
 test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) => {
   await setup({ context, page });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await setGps(context, GEO.visit.hope, 8);
   await expect(page.locator('#hudbot .arrive')).toContainText('Je bent bij 1. Little Light');
   await page.locator('#hudbot [data-w=seen]').click();
@@ -173,7 +175,7 @@ test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) =
 test('herladen hervat de wandeling en behoudt foto\'s, sterren en notities', async ({ context, page }) => {
   const foto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   await setup({ context, page, seed: { 'alf15-state': { seen: {}, stars: { leap: 5 }, notes: { leap: 'Mooi bij nacht' }, pos: {}, photos: { leap: [foto] }, custom: [{ id: 'c1', t: 'Mijn vondst', a: '', d: '' }], ts: 5 } } });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await page.locator('#hudbot [data-w=seen]').click();
   await expect(hud(page)).toContainText('1 van 19');
   await page.reload();
@@ -191,7 +193,7 @@ test('herladen hervat de wandeling en behoudt foto\'s, sterren en notities', asy
 
 test('pauzeren en hervatten; wandeling beëindigen', async ({ context, page }) => {
   await setup({ context, page });
-  await page.getByRole('button', { name: 'Start wandeling' }).click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
   await page.locator('#hudbot [data-w=more]').click();
   await page.getByRole('button', { name: 'Pauzeer' }).click();
   await expect(hud(page)).toContainText('gepauzeerd');
