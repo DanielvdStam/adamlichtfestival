@@ -110,3 +110,19 @@ test('kaartknoppen hebben even grote iconen', async ({ page }) => {
   const grootste = Math.max(...maten.map((m) => m.h));
   for (const m of maten) expect(m.h, `icoon van #${m.id} is ${m.h}px, de grootste is ${grootste}px`).toBeGreaterThanOrEqual(grootste * 0.75);
 });
+
+test('pin van het geopende kunstwerk blijft zichtbaar boven het paneel', async ({ page }) => {
+  await open(page);
+  await page.locator('#arts .art').first().click();
+  await expect(page.locator('#sheet')).toHaveClass(/open/);
+  await page.waitForTimeout(1200); // paneel-animatie, scrollen en kaartanimatie
+  const r = await page.evaluate(() => {
+    const pin = document.querySelector('.pin .sel')?.getBoundingClientRect();
+    if (!pin) return { fout: 'geen geselecteerde pin' };
+    const x = pin.left + pin.width / 2, y = pin.top + pin.height / 2;
+    const bovenop = document.elementFromPoint(x, y);
+    return { x: Math.round(x), y: Math.round(y), vh: innerHeight, zichtbaar: !!bovenop?.closest('.pin') };
+  });
+  expect(r.fout).toBeUndefined();
+  expect(r.zichtbaar, `pin op (${r.x}, ${r.y}) ligt onder iets anders of buiten beeld (scherm ${r.vh}px hoog)`).toBe(true);
+});

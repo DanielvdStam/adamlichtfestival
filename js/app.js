@@ -91,7 +91,20 @@ function drawOverlay(){
    .on('click',e=>{if(placing)return map.fire('click',{latlng:e.latlng});openSheet(a.id);mapEl.scrollIntoView({behavior:'smooth',block:'start'})}).addTo(pinL)});
  nearest();
 }
-function centerOn(p){map.setView(p,Math.max(map.getZoom(),16),{animate:true})}
+// Centreert p in het deel van de kaart dat zichtbaar is. Op telefoons ligt het kunstwerkpaneel over de onderkant
+// van de kaart, dus dan komt p midden in de strook tussen bovenrand en paneel. Na het (vloeiende) scrollen naar de
+// kaart verschuift die strook, dus dan nog één keer bijstellen.
+let reCenter=null;
+function centerOn(p,again){
+ const z=Math.max(map.getZoom(),16),sh=$('sheet'),m=mapEl.getBoundingClientRect();let dy=0;
+ if(sh.classList.contains('open')&&innerWidth<=860){
+  const top=Math.max(m.top,0),bot=Math.min(m.bottom,innerHeight-sh.offsetHeight);
+  if(bot>top+40)dy=(top+bot)/2-(m.top+m.height/2);
+ }
+ map.setView(map.unproject(map.project(p,z).subtract([0,dy]),z),z,{animate:true});
+ if(!again){clearTimeout(reCenter&&reCenter.t);const go=()=>{if(!reCenter)return;const q=reCenter.p;clearTimeout(reCenter.t);reCenter=null;removeEventListener('scrollend',go);if(openId)centerOn(q,true)};
+  reCenter={p,t:setTimeout(go,800)};addEventListener('scrollend',go,{once:true})}
+}
 function fitRoute(r){map.fitBounds(L.latLngBounds(r.p),{padding:[24,24]})}
 function fitAll(){const ps=all().map(posOf).filter(Boolean);if(ps.length)map.fitBounds(L.latLngBounds(ps),{padding:[24,24]})}
 map.on('click',e=>{
