@@ -1,43 +1,10 @@
 /* Kaart, routes, logboek en foto's. Draait zonder server: alles wordt in de browser bewaard. */
 {
-const B={n:52.3800,s:52.3590,w:4.8955,e:4.9255},W0=1020,H0=1168,KX=68000*0.5,KY=111200*0.5;
-const P=([la,lo])=>[(lo-B.w)*KX,(B.n-la)*KY];
-const unP=(x,y)=>[+(B.n-y/KY).toFixed(5),+(x/KX+B.w).toFixed(5)];
-const pts=a=>a.map(p=>P(p).map(v=>v.toFixed(1)).join(',')).join(' ');
 const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dla=(b[0]-a[0])*r,dlo=(b[1]-a[1])*r;const h=Math.sin(dla/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dlo/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const len=a=>a.reduce((s,p,i)=>i?s+hav(a[i-1],p):0,0);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 
-const canals=[
- {w:34,p:[[52.3676,4.8955],[52.3672,4.8985],[52.3669,4.9005],[52.3662,4.9018],[52.3645,4.9022],[52.3625,4.9026],[52.3590,4.9038]]},
- {w:14,p:[[52.3660,4.9022],[52.3663,4.9045],[52.3664,4.9070],[52.3666,4.9090],[52.3675,4.9106],[52.3692,4.9110],[52.3706,4.9118]]},
- {w:14,p:[[52.3641,4.9024],[52.3645,4.9070],[52.3648,4.9125]]},
- {w:14,p:[[52.3622,4.9026],[52.3625,4.9070],[52.3629,4.9112],[52.3640,4.9126]]},
- {w:14,p:[[52.3648,4.9125],[52.3648,4.9175],[52.3643,4.9225],[52.3636,4.9255]]},
- {w:12,p:[[52.3706,4.9118],[52.3716,4.9132],[52.3724,4.9140]]},
- {w:16,p:[[52.3706,4.9118],[52.3700,4.9160],[52.3695,4.9255]]},
- {w:16,p:[[52.3730,4.9070],[52.3716,4.9055],[52.3706,4.9040],[52.3699,4.9022]]},
- {w:12,p:[[52.3699,4.9022],[52.3690,4.9008],[52.3674,4.8993]]},
- {w:10,p:[[52.3697,4.8982],[52.3674,4.8978]]},
- {w:12,p:[[52.3651,4.8955],[52.3656,4.9016]]},
- {w:12,p:[[52.3634,4.8955],[52.3640,4.9020]]}
-];
-const dock=[[52.3730,4.9070],[52.3757,4.9075],[52.3772,4.9060],[52.3778,4.9100],[52.3772,4.9180],[52.3745,4.9190],[52.3726,4.9160],[52.3723,4.9140],[52.3731,4.9105]];
-const streets=[
- [[52.3692,4.9038],[52.3665,4.9066],[52.3640,4.9070],[52.3600,4.9080]],
- [[52.3672,4.9070],[52.3666,4.9120],[52.3660,4.9200],[52.3652,4.9255]],
- [[52.3790,4.8990],[52.3772,4.9030],[52.3745,4.9055],[52.3730,4.9068],[52.3726,4.9100],[52.3721,4.9160],[52.3716,4.9255]],
- [[52.3727,4.9003],[52.3700,4.9020],[52.3688,4.9042]],
- [[52.3600,4.9042],[52.3615,4.9110],[52.3628,4.9200],[52.3632,4.9255]]
-];
-const labels=[
- ['Amstel',[52.3606,4.9045],1],['Nieuwe Herengracht',[52.3658,4.9044],1],['Nieuwe Keizersgracht',[52.3639,4.9046],1],
- ['Nieuwe Prinsengracht',[52.3619,4.9050],1],['Plantage Muidergracht',[52.3655,4.9200],1],['Oudeschans',[52.3722,4.9032],1],
- ['Zwanenburgwal',[52.3693,4.8970],1],['Oosterdok',[52.3751,4.9148],1],['Entrepotdok',[52.3692,4.9200],1],
- ['Hortus',[52.3676,4.9068],0],['Artis',[52.3667,4.9180],0],['Wertheimpark',[52.3685,4.9122],0],
- ['Waterlooplein',[52.3685,4.9045],0],['Nieuwmarkt',[52.3732,4.8985],0],['Centraal Station',[52.3792,4.9045],0],['Stadhuis',[52.3683,4.8985],0]
-];
 const metro=[['Waterlooplein',[52.3672,4.9022]],['Weesperplein',[52.3612,4.9078]],['Nieuwmarkt',[52.3725,4.9002]]];
 const infoPt=[52.3679,4.9002],infoCS=[52.3780,4.9022];
 
@@ -82,55 +49,83 @@ $('fileIn').addEventListener('change',e=>{const fs=[...e.target.files].filter(f=
 $('lb').addEventListener('click',()=>$('lb').classList.remove('open'));
 const status=a=>S.pos[a.id]?(a.p?'Door jou verplaatst':'Door jou op de kaart gezet'):a.custom?'Eigen toevoeging, nog zonder plek':'Plek volgens de gratis routekaart van Mokum Tour';
 
-/* ---------- map ---------- */
-const svg=$('svg'),mapEl=$('map');
+/* ---------- map (Leaflet + OpenStreetMap/CARTO) ---------- */
+const mapEl=$('map');
 let cur=(()=>{try{return localStorage.getItem('alf-route')||'A'}catch(e){return 'A'}})();
-let vb={x:0,y:0,w:W0,h:H0},placing=null,openId=null,filt='all';
+let placing=null,openId=null,filt='all';
+const map=L.map('lmap',{zoomControl:false,scrollWheelZoom:false,minZoom:12,maxZoom:19,maxBounds:[[52.30,4.80],[52.45,5.02]],tap:false}).setView([52.3695,4.9070],15);
+map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:20,
+ attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers &copy; <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);
+const routeL=L.layerGroup().addTo(map),poiL=L.layerGroup().addTo(map),pinL=L.layerGroup().addTo(map),meL=L.layerGroup().addTo(map);
+/* scrollwiel alleen na focus, zodat de pagina gewoon scrolt */
+map.on('focus click',()=>map.scrollWheelZoom.enable());
+map.on('blur',()=>map.scrollWheelZoom.disable());
+mapEl.addEventListener('mouseleave',()=>{if(document.activeElement!==map.getContainer())map.scrollWheelZoom.disable()});
 
-function base(){
- let h=`<rect x="-500" y="-500" width="${W0+1000}" height="${H0+1000}" fill="var(--land)"/>`;
- h+=streets.map(s=>`<polyline points="${pts(s)}" fill="none" stroke="var(--street)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
- h+=`<polygon points="${pts(dock)}" fill="var(--water)"/>`;
- h+=canals.map(c=>`<polyline points="${pts(c.p)}" fill="none" stroke="var(--water)" stroke-width="${c.w}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
- h+=`<g id="routes"></g><g id="lab" fill="#c7d8d5" font-family="Inter,sans-serif"></g><g id="pins" font-family="Inter,sans-serif"></g>`;
- svg.innerHTML=h;
+function drawPOI(){
+ const mk=(p,cls,txt,title)=>L.marker(p,{title,alt:title,keyboard:false,icon:L.divIcon({className:'poi '+cls,html:txt,iconSize:cls==='cs'?[30,22]:[22,22]})});
+ metro.forEach(([t,p])=>mk(p,'m','M','Metro '+t).addTo(poiL));
+ mk(infoPt,'i','i','Infopunt Amstel 1').addTo(poiL);
+ mk(infoCS,'i','i','Infopunt Centraal (Middenkom)').addTo(poiL);
+ mk(CS,'cs','CS','Centraal Station').addTo(poiL);
 }
 function drawRoutes(){
+ routeL.clearLayers();
  const order=[...R.filter(r=>r.id!==cur),R.find(r=>r.id===cur)];
- $('routes').innerHTML=order.map(r=>{const on=r.id===cur;return `<polyline points="${pts(r.p)}" fill="none" stroke="${r.c}" stroke-width="${on?10:4}" stroke-opacity="${on?0.25:0.22}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`+(on?`<polyline class="glow" points="${pts(r.p)}" fill="none" stroke="${r.c}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="10 8" vector-effect="non-scaling-stroke"/>`:'')}).join('');
+ order.forEach(r=>{const on=r.id===cur;
+  L.polyline(r.p,{color:r.c,weight:on?10:4,opacity:on?0.3:0.25,interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeL);
+  if(on)L.polyline(r.p,{color:r.c,weight:4,opacity:1,dashArray:'10 8',className:'glow',interactive:false,lineCap:'round',lineJoin:'round'}).addTo(routeL)});
+}
+function pinIcon(a,i){
+ const seen=S.seen[a.id],sel=a.id===openId,col=seen?'#3c5a5e':'#ff5c8a',ph=ph1(a.id),lab=seen?'✓':i+1;
+ if(ph){const d=sel?54:44;return L.divIcon({className:'pin',iconSize:[d,d],
+  html:`<span class="pp${sel?' sel':''}" style="--c:${col}"><img src="${esc(phUrl(ph))}" alt=""></span><b class="pb${seen?' s':''}" style="--c:${col}">${lab}</b>`})}
+ const d=sel?32:26;return L.divIcon({className:'pin',iconSize:[d,d],html:`<span class="pn${sel?' sel':''}${seen?' s':''}" style="--c:${col}">${lab}</span>`});
 }
 function drawOverlay(){
- const k=vb.w/(svg.clientWidth||W0),fs=12*k,r=11*k;
- $('lab').innerHTML=labels.map(([t,p,s])=>{const[x,y]=P(p);return `<text x="${x}" y="${y}" font-size="${fs.toFixed(1)}" font-style="${s?'italic':'normal'}" opacity="${s?0.75:0.95}" text-anchor="middle" paint-order="stroke" stroke="#0c1416" stroke-width="${3*k}">${esc(t)}</text>`}).join('');
- let h=metro.map(([t,p])=>{const[x,y]=P(p);return `<g><title>Metro ${esc(t)}</title><rect x="${x-r*0.7}" y="${y-r*0.7}" width="${r*1.4}" height="${r*1.4}" rx="${r*0.25}" fill="#e8f0ef"/><text x="${x}" y="${y+r*0.35}" font-size="${r}" text-anchor="middle" font-weight="700" fill="#0c1416">M</text></g>`}).join('');
- {const[x,y]=P(infoPt);h+=`<g><title>Infopunt Amstel 1</title><circle cx="${x}" cy="${y}" r="${r*0.8}" fill="#7fe7dc"/><text x="${x}" y="${y+r*0.35}" font-size="${r}" text-anchor="middle" font-weight="700" fill="#0c1416">i</text></g>`}
- {const[x,y]=P(infoCS);h+=`<g><title>Infopunt Centraal (Middenkom)</title><circle cx="${x}" cy="${y}" r="${r*0.8}" fill="#7fe7dc"/><text x="${x}" y="${y+r*0.35}" font-size="${r}" text-anchor="middle" font-weight="700" fill="#0c1416">i</text></g>`}
- {const[x,y]=P(CS);h+=`<g><title>Centraal Station</title><rect x="${x-r*0.9}" y="${y-r*0.7}" width="${r*1.8}" height="${r*1.4}" rx="${r*0.25}" fill="#e8f0ef"/><text x="${x}" y="${y+r*0.35}" font-size="${r*0.85}" text-anchor="middle" font-weight="700" fill="#0c1416">CS</text></g>`}
- let defs='';
- all().forEach((a,i)=>{const p=posOf(a);if(!p)return;const[x,y]=P(p),seen=S.seen[a.id],sel=a.id===openId,col=seen?'#3c5a5e':'#ff5c8a',ph=ph1(a.id),rr=(ph?1.7:1)*(sel?r*1.25:r),lab=seen?'✓':i+1;
-  if(ph){const cid='cp'+i;defs+=`<clipPath id="${cid}"><circle cx="${x}" cy="${y}" r="${rr}"/></clipPath>`;const br=r*0.62,bx=x+rr*0.72,by=y-rr*0.72;
-   h+=`<g class="pin" data-id="${esc(a.id)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${rr*1.45}" fill="${col}" opacity="${sel?0.4:0.2}"/><image href="${esc(phUrl(ph))}" x="${x-rr}" y="${y-rr}" width="${rr*2}" height="${rr*2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${cid})"/><circle cx="${x}" cy="${y}" r="${rr}" fill="none" stroke="${sel?'#fff':col}" stroke-width="${(sel?3:2.2)*k}"/><circle cx="${bx}" cy="${by}" r="${br}" fill="${col}" stroke="#fff" stroke-width="${1.2*k}"/><text x="${bx}" y="${by+br*0.38}" font-size="${br*1.05}" text-anchor="middle" font-weight="700" fill="${seen?'#eef6f4':'#1a0710'}">${lab}</text></g>`}
-  else h+=`<g class="pin" data-id="${esc(a.id)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${rr*2}" fill="${col}" opacity="${sel?0.4:0.2}"/><circle cx="${x}" cy="${y}" r="${rr}" fill="${col}" stroke="#fff" stroke-width="${(sel?2.5:1.5)*k}"/><text x="${x}" y="${y+rr*0.4}" font-size="${rr*1.1}" text-anchor="middle" font-weight="700" fill="${seen?'#eef6f4':'#1a0710'}">${lab}</text></g>`});
- h=`<defs>${defs}</defs>`+h;
- $('pins').innerHTML=h;
+ pinL.clearLayers();
+ all().forEach((a,i)=>{const p=posOf(a);if(!p)return;
+  L.marker(p,{icon:pinIcon(a,i),title:(i+1)+'. '+a.t+(S.seen[a.id]?' (gezien)':''),alt:a.t,riseOnHover:true,zIndexOffset:a.id===openId?1000:0})
+   .on('click',e=>{if(placing)return map.fire('click',{latlng:e.latlng});openSheet(a.id);mapEl.scrollIntoView({behavior:'smooth',block:'start'})}).addTo(pinL)});
+ nearest();
 }
-function setVB(){
- vb.w=Math.min(W0,Math.max(220,vb.w));vb.h=vb.w*H0/W0;
- vb.x=Math.min(W0-vb.w,Math.max(0,vb.x));vb.y=Math.min(H0-vb.h,Math.max(0,vb.y));
- svg.setAttribute('viewBox',`${vb.x} ${vb.y} ${vb.w} ${vb.h}`);drawOverlay();
+function centerOn(p){map.setView(p,Math.max(map.getZoom(),16),{animate:true})}
+function fitRoute(r){map.fitBounds(L.latLngBounds(r.p),{padding:[24,24]})}
+function fitAll(){const ps=all().map(posOf).filter(Boolean);if(ps.length)map.fitBounds(L.latLngBounds(ps),{padding:[24,24]})}
+map.on('click',e=>{
+ if(!placing)return;
+ S.pos[placing]=[+e.latlng.lat.toFixed(5),+e.latlng.lng.toFixed(5)];save();
+ const id=placing;placing=null;mapEl.classList.remove('placing');renderList();openSheet(id);mapEl.scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+/* ---------- mijn locatie ---------- */
+let me=null,watching=false,firstFix=false,meDot=null,meAcc=null,nearId=null;
+const fmtD=m=>m<950?Math.round(m/10)*10+' m':(m/1000).toFixed(1).replace('.',',')+' km';
+function toast(html,id){const t=$('near');nearId=id||null;t.innerHTML=html;t.hidden=!html;t.classList.toggle('link',!!id)}
+function nearest(){
+ if(!me)return;const A=all();let best=null;
+ A.forEach((a,i)=>{const p=posOf(a);if(!p||S.seen[a.id])return;const d=hav(me,p);if(!best||d<best.d)best={a,i,d}});
+ toast(best?`<span>Dichtstbij nog te zien:</span> <b>${best.i+1}. ${esc(best.a.t)}</b> · ${fmtD(best.d)}`:'Je hebt alles op de kaart gezien!',best&&best.a.id);
 }
-function zoom(f,cx,cy){
- if(cx===undefined){cx=vb.x+vb.w/2;cy=vb.y+vb.h/2}
- const nw=Math.min(W0,Math.max(220,vb.w*f)),q=nw/vb.w;
- vb.x=cx-(cx-vb.x)*q;vb.y=cy-(cy-vb.y)*q;vb.w=nw;setVB();
-}
-function centerOn(p){const[x,y]=P(p);if(vb.w>560)vb.w=420;vb.x=x-vb.w/2;vb.y=y-vb.w*H0/W0/2+vb.w*0.12;setVB()}
-function fitRoute(r){
- const xy=r.p.map(P),xs=xy.map(a=>a[0]),ys=xy.map(a=>a[1]);
- const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
- const w=Math.max(x1-x0+90,(y1-y0+90)*W0/H0);
- vb.w=w;vb.x=(x0+x1)/2-w/2;vb.y=(y0+y1)/2-w*H0/W0/2;setVB();
-}
+function stopLocate(){map.stopLocate();watching=false;me=null;meL.clearLayers();meDot=meAcc=null;toast('');$('loc').setAttribute('aria-pressed','false')}
+$('loc').onclick=()=>{
+ if(watching)return stopLocate();
+ if(!('geolocation' in navigator))return toast('Je browser kan je locatie niet bepalen.');
+ watching=true;firstFix=true;$('loc').setAttribute('aria-pressed','true');toast('Locatie zoeken…');
+ map.locate({watch:true,enableHighAccuracy:true,setView:false,maximumAge:10000});
+};
+map.on('locationfound',e=>{
+ me=[e.latlng.lat,e.latlng.lng];
+ if(!meDot){meAcc=L.circle(e.latlng,{radius:e.accuracy,color:'#4aa3ff',weight:1,fillColor:'#4aa3ff',fillOpacity:0.12,interactive:false}).addTo(meL);
+  meDot=L.circleMarker(e.latlng,{radius:8,color:'#fff',weight:3,fillColor:'#2f8cff',fillOpacity:1,interactive:false}).addTo(meL)}
+ else{meDot.setLatLng(e.latlng);meAcc.setLatLng(e.latlng).setRadius(e.accuracy)}
+ if(firstFix){firstFix=false;if(map.options.maxBounds&&L.latLngBounds(map.options.maxBounds).contains(e.latlng))map.setView(e.latlng,Math.max(map.getZoom(),16))}
+ nearest();
+});
+map.on('locationerror',e=>{const msg=e.code===1?'Geen toestemming voor je locatie. Sta het toe in je browser en probeer opnieuw.':'Je locatie is nu niet te bepalen.';stopLocate();toast(esc(msg))});
+$('near').addEventListener('click',()=>{if(nearId){openSheet(nearId);mapEl.scrollIntoView({behavior:'smooth',block:'start'})}});
+
 const ll=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
 function gmaps(r){
  const inner=r.p.slice(1,-1),n=Math.min(8,inner.length),w=[];
@@ -227,30 +222,12 @@ $('arts').addEventListener('click',e=>{
  const b=e.target.closest('.art');if(b){openSheet(b.dataset.id);if(posOf(all().find(a=>a.id===b.dataset.id)))mapEl.scrollIntoView({behavior:'smooth',block:'start'})}
 });
 $('filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;renderList()}});
-$('zin').onclick=()=>zoom(0.7);$('zout').onclick=()=>zoom(1/0.7);
-$('zreset').onclick=()=>{vb={x:0,y:0,w:W0,h:H0};setVB()};
+$('zin').onclick=()=>map.zoomIn();$('zout').onclick=()=>map.zoomOut();
+$('zreset').onclick=fitAll;
 
-const ptr=new Map();let moved=0,pinch=0;
-const toSvg=(cx,cy)=>{const r=svg.getBoundingClientRect(),s=Math.max(vb.w/r.width,vb.h/r.height),ox=(r.width-vb.w/s)/2,oy=(r.height-vb.h/s)/2;return[vb.x+(cx-r.left-ox)*s,vb.y+(cy-r.top-oy)*s]};
-svg.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;if(ptr.size===2){const[a,b]=[...ptr.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
-svg.addEventListener('pointermove',e=>{
- if(!ptr.has(e.pointerId))return;const last=ptr.get(e.pointerId),r=svg.getBoundingClientRect(),s=Math.max(vb.w/r.width,vb.h/r.height);
- if(ptr.size===1){const dx=e.clientX-last.x,dy=e.clientY-last.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>6){try{svg.setPointerCapture(e.pointerId)}catch(err){}vb.x-=dx*s;vb.y-=dy*s;setVB()}}
- ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(ptr.size===2){const[a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch){const[cx,cy]=toSvg((a.x+b.x)/2,(a.y+b.y)/2);zoom(pinch/d,cx,cy)}pinch=d;moved=99}
-});
-const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=0};
-svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
-svg.addEventListener('wheel',e=>{e.preventDefault();const[cx,cy]=toSvg(e.clientX,e.clientY);zoom(e.deltaY>0?1.15:0.87,cx,cy)},{passive:false});
-svg.addEventListener('click',e=>{
- if(moved>6)return;
- if(placing){const[x,y]=toSvg(e.clientX,e.clientY);S.pos[placing]=unP(x,y);save();const id=placing;placing=null;mapEl.classList.remove('placing');renderList();openSheet(id);mapEl.scrollIntoView({behavior:'smooth',block:'start'});return}
- const g=e.target.closest('.pin');if(g){openSheet(g.dataset.id);mapEl.scrollIntoView({behavior:'smooth',block:'start'})}
-});
-
-base();pick(cur,false);setVB();renderList();$('orph').textContent=ORPHANS+' Kom je iets tegen dat hier niet staat? Voeg het toe en zet het op de kaart.';
+drawPOI();pick(cur,false);renderList();drawOverlay();fitRoute(R.find(x=>x.id===cur));$('orph').textContent=ORPHANS+' Kom je iets tegen dat hier niet staat? Voeg het toe en zet het op de kaart.';
 $('route').addEventListener('click',e=>{const b=e.target.closest('.vb');if(b){openSheet(b.dataset.id);mapEl.scrollIntoView({behavior:'smooth',block:'start'})}});
-const ro=new ResizeObserver(()=>drawOverlay());ro.observe(svg);
+const ro=new ResizeObserver(()=>map.invalidateSize());ro.observe(mapEl);
 
 /* ---------- account sync + voorlezen ---------- */
 (async()=>{

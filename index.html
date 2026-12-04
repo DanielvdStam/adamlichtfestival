@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lichtfestival wandelroutes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" crossorigin="anonymous" referrerpolicy="no-referrer">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600&display=swap">
 <style>
 /* VOICE: een avondwandeling, helder en praktisch, licht op donker water
-   IDEA: een zelfgetekende nachtkaart van de oostelijke grachten met een eigen kunstwerken-logboek
+   IDEA: een donkere nachtkaart van de oostelijke grachten met een eigen kunstwerken-logboek
    PICTURE: de kaart zelf, groot bovenaan, versleepbaar; kunstwerken openen als kaartje onderin
    COLOUR and TYPE: diep groen-zwart nachtwater, roze lichtpunten, vier routekleuren; Syne + Inter
    LAYOUT: titel, kaart + route, kunstwerken-logboek, praktisch */
@@ -44,12 +45,28 @@ button,input,textarea{font:inherit;color:inherit}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
 .map{position:relative;background:var(--land);border-radius:14px;overflow:hidden;aspect-ratio:1020/1168;max-height:78vh;width:100%}
-.map svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
-.map.placing svg{cursor:crosshair}
-.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#0c1416e6;font-size:20px;cursor:pointer}
-.legend{position:absolute;left:10px;bottom:10px;font-size:13px;background:#0c1416d9;padding:6px 10px;border-radius:8px;color:var(--mut)}
-.placebar{position:absolute;left:10px;right:64px;top:10px;background:var(--acc);color:#1a0710;border-radius:10px;padding:8px 10px 8px 14px;font-weight:600;display:none;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+#lmap{position:absolute;inset:0;z-index:0;background:var(--land);font:inherit}
+.map.placing .leaflet-container{cursor:crosshair}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:1001}
+.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#0c1416e6;font-size:20px;cursor:pointer;display:grid;place-items:center;padding:0}
+.zoom button[aria-pressed=true]{background:#2f8cff;border-color:#2f8cff;color:#fff}
+.legend{position:absolute;left:10px;top:10px;font-size:13px;background:#0c1416d9;padding:6px 10px;border-radius:8px;color:var(--mut);z-index:1001;pointer-events:none}
+.near{position:absolute;left:10px;right:64px;bottom:30px;z-index:1001;background:#0c1416f0;border:1px solid #2f8cff;border-radius:10px;padding:8px 12px;font-size:14px;text-align:left;color:var(--ink);min-height:44px}
+.near.link{cursor:pointer}.near span{color:var(--mut)}
+.near[hidden]{display:none}
+.leaflet-container .leaflet-control-attribution{background:#0c1416cc;color:var(--mut);font-size:11px}
+.leaflet-control-attribution a{color:#7fe7dc}
+.pin span,.pin b{position:absolute;display:grid;place-items:center;font:700 12px/1 Inter,sans-serif;color:#1a0710}
+.pn{inset:0;border-radius:50%;background:var(--c);border:1.5px solid #fff;box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 22%,transparent)}
+.pn.sel{border-width:2.5px;box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 40%,transparent);font-size:14px}
+.pn.s,.pb.s{color:#eef6f4}
+.pp{inset:0;border-radius:50%;overflow:hidden;border:2.2px solid var(--c);box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 22%,transparent);background:#16262a}
+.pp.sel{border:3px solid #fff;box-shadow:0 0 0 8px color-mix(in srgb,var(--c) 40%,transparent)}
+.pp img{width:100%;height:100%;object-fit:cover;display:block}
+.pb{right:-6px;top:-6px;width:20px;height:20px;border-radius:50%;background:var(--c);border:1.2px solid #fff;font-size:11px}
+.poi{display:grid!important;place-items:center;font:700 12px/1 Inter,sans-serif;color:#0c1416;background:#e8f0ef;border-radius:5px}
+.poi.i{background:#7fe7dc;border-radius:50%;font-style:italic}
+.placebar{position:absolute;z-index:1002;left:10px;right:64px;top:10px;background:var(--acc);color:#1a0710;border-radius:10px;padding:8px 10px 8px 14px;font-weight:600;display:none;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
 .map.placing .placebar{display:flex}
 .placebar button{min-height:36px;border-radius:8px;border:0;background:#1a0710;color:#fff;padding:4px 12px;cursor:pointer}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -70,10 +87,11 @@ button,input,textarea{font:inherit;color:inherit}
 <div class="chips" id="chips" role="group" aria-label="Kies een route"></div>
 <div class="grid">
   <div class="map" id="map">
-    <svg id="svg" viewBox="0 0 1020 1168" aria-label="Schematische kaart van de festivalroute"></svg>
+    <div id="lmap" role="region" aria-label="Kaart van de festivalroute"></div>
     <div class="placebar"><span id="placetxt">Tik op de kaart waar het kunstwerk staat</span><button id="placecancel">Annuleer</button></div>
-    <div class="zoom"><button id="zin" aria-label="Inzoomen">+</button><button id="zout" aria-label="Uitzoomen">−</button><button id="zreset" aria-label="Hele kaart" style="font-size:14px">⤢</button></div>
-    <div class="legend">Schematisch · ● kunstwerk · i infopunt · M metro</div>
+    <div class="zoom"><button id="zin" aria-label="Inzoomen">+</button><button id="zout" aria-label="Uitzoomen">−</button><button id="zreset" aria-label="Alle kunstwerken in beeld" style="font-size:14px">⤢</button><button id="loc" aria-label="Mijn locatie" aria-pressed="false" title="Mijn locatie"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
+    <div class="legend">● kunstwerk · i infopunt · M metro</div>
+    <button class="near" id="near" hidden aria-live="polite"></button>
   </div>
   <aside class="card" id="route"></aside>
 </div>
@@ -166,7 +184,7 @@ footer ul{padding-left:18px}
   <div><b>Gratis te bekijken</b><span>Alle werken staan in de openbare ruimte. Alleen de audiotour (€ 7,99) en rondvaarten kosten geld.</span></div>
   <div><b>Light Nights</b><span>Za 12 en za 19 december: performances, verhalenvertellers en workshops langs de route.</span></div>
   <div><b>Infopunten</b><span>Amstel 1 (ingang Zwanenburgwal) en de Middenkom van Centraal. Do–zo 16:30–21:00, in de kerstvakantie dagelijks; dicht 25 en 31 dec.</span></div>
-  <div><b>Route-lengte</b><span>Officieel ± 4,5 km; vanaf Centraal Station ± 5,8 km. Afstanden hier zijn berekend over de getekende lijn, dus ongeveer.</span></div>
+  <div><b>Route-lengte</b><span>Officieel ± 4,5 km; vanaf Centraal Station ± 5,8 km. Afstanden hier zijn berekend over de getekende routelijn, dus ongeveer.</span></div>
 </div>
 </div></section>
 
@@ -178,9 +196,10 @@ Bronnen:
 <li><a href="https://www.ams-oost.nl/artikel/amsterdam-light-festival-vijftiende-editie-geopend">AMS.Oost</a> · <a href="https://www.nhnieuws.nl/nieuws/365869/light-festival-is-weer-van-start-mooi-om-als-amsterdammer-hier-te-staan">NH Nieuws</a> · <a href="https://www.hollandtimes.nl/2026-edition-8-november/amsterdam-after-dark-fifteen-years-of-light-and-imagination/">Holland Times</a></li>
 <li><a href="https://www.amsterdam.nl/nieuws/nieuwsoverzicht/bijzondere-lichtkunst-gevel-stadhuis/">Gemeente Amsterdam – Schaduwlevens</a> · <a href="https://www.nemosciencemuseum.nl/en/to-do/event/amsterdam-light-festival">NEMO – Liquid Reveries</a></li>
 </ul>
-Kaart is zelfgetekend en schematisch. Je notities en vinkjes staan in je eigen account (alleen voor jou zichtbaar) of, zonder account, op dit apparaat.
+Kaart: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-bijdragers, tegels van <a href="https://carto.com/attributions">CARTO</a>, met <a href="https://leafletjs.com">Leaflet</a>. Je notities en vinkjes staan in je eigen account (alleen voor jou zichtbaar) of, zonder account, op dit apparaat.
 </div></footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>
 <style>.glow{animation:flow 1.6s linear infinite}@keyframes flow{to{stroke-dashoffset:-36}}</style>
