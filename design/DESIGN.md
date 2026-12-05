@@ -14,11 +14,33 @@ Vaste onderbalk met drie onderdelen. Op de desktop staat die bovenaan het zijpan
 
 | Onderdeel | Doel | Inhoud |
 |---|---|---|
-| **Ontdek** | Kiezen wat je gaat lopen | Overzichtskaart, 4 festivalroutes (afstand, looptijd, met kijken, aantal werken, start → eind), startopties, *Mijn persoonlijke route*, praktische info en bronnen |
+| **Ontdek** | Kiezen wat je gaat lopen | Overzichtskaart, regel *Vanaf* (jouw locatie of Centraal Station), 4 vaste routes + *Zelf kiezen* als knoppen, praktische info, privacy en bronnen (zie *Ontdek: vast of zelf kiezen*) |
 | **Wandel** | Lopen | Kaart over het hele scherm, bovenaan *volgende kunstwerk + afstand + resterend + voortgang*, onderaan *instructie + 5 acties* |
 | **Logboek** | Terugkijken en bijhouden | Ongewijzigde functies: gezien/nog te zien, foto's, sterren, notities, eigen werken, voortgang |
 
 Er is één gedeelde kaart. Per onderdeel verandert alleen de plek ervan: in Ontdek staat hij in de pagina, in Wandel over het hele scherm, in Logboek is hij verborgen (op de desktop staat hij altijd rechts).
+
+## Ontdek: vast of zelf kiezen (besloten 5 dec. 2026)
+Aanleiding: met "Alle werken" en "2 uur" liet de persoonlijke route stil 7 werken weg. Een keuze die "alle" heet, moet ook alle opleveren.
+
+**Model:** eerst *waar sta je*, dan *welke route*. De vaste routes hebben geen instellingen; alleen *Zelf kiezen* heeft ze.
+
+- **Regel *Vanaf*** boven de knoppen. Zonder locatie: "Vanaf Centraal Station" en de knop *Gebruik mijn locatie*. Met locatie: "Vanaf jouw locatie · ± 1,4 km van de route", met *Ververs* en *Stop*. Verder dan 3 km van het dichtstbijzijnde werk: afstanden vanaf Centraal Station, met *Toch vanaf mijn locatie*.
+- **Vaste routes** (Alle 19, Amstel & Plantage, Kort, Oost & NEMO): werken en volgorde liggen vast. Altijd vanaf *Vanaf*, geen startplek, richting of instappunt te kiezen.
+  - Rondje (begin = eind): je begint bij het dichtstbijzijnde werk en loopt de festivalvolgorde rond, in de richting die het kortst is. Het stuk van het laatste naar het eerste werk gaat via het vertrekpunt van de route (CS of Waterlooplein).
+  - Route met begin en eind: je begint aan het uiteinde dat het dichtst bij je ligt.
+  - Afstand en tijd = aanloop van jou naar het eerste werk + de route. Het eindpunt is het laatste werk, met de dichtstbijzijnde metro erbij.
+  - De knoppen tonen de afstand vanaf *Vanaf*; de routekaart dezelfde getallen.
+- ***Zelf kiezen*** is een knop naast de vaste routes en opent de instellingen op dezelfde plek: *Vanaf* (standaard die van boven; ook CS, metro, kunstwerk, plek op de kaart), *Grens* (geen / tijd / afstand, standaard geen), werken (standaard nog niet gezien), eindpunt, tempo en kijktijd. Onder de grens staat wat je keuze kost ("Alle 19: ± 3 u 42 · 9,5 km"). Een ingekort voorstel meldt dat bovenaan: "13 van 19 werken", met *Geen grens*.
+
+**Privacy (AVG):**
+- Je locatie gaat pas naar de routedienst (FOSSGIS e.V.) na een tik op *Gebruik mijn locatie*, met uitleg ernaast. Het browservenster voor locatie telt niet als die toestemming.
+- *Onthoud op dit apparaat* is een vinkje dat je zelf zet; *Stop* trekt het net zo makkelijk in. Alleen dat vinkje wordt bewaard (`alf15-prefs`), geen locatie.
+- Naar de routedienst gaan alleen vaste punten precies; je eigen locatie en kaartpunten op 4 decimalen (± 10 m).
+- Lettertypen en Leaflet staan lokaal. Bij het laden gaat er alleen een verzoek naar de kaarttegels van OpenStreetMap.
+- Een korte privacyverklaring staat onder *Handig om te weten*.
+
+**Klaar als:** "Alle 19" heeft vanaf elke plek 19 werken; km op knop en kaart zijn gelijk; zonder tik geen verzoek naar FOSSGIS; Ontdek past op het buitenscherm van de razr (480×354); `npm test` slaagt en het is getest op de telefoon.
 
 ## Wandelmodus
 - **Bovenkaartje:** nummer, titel, afstand tot het werk (vet), resterende afstand, tijd inclusief kijktijd, voortgangsbalk.
