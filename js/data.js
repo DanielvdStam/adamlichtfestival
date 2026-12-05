@@ -54,13 +54,13 @@ const POI=[
 const INFO=[{n:'Infopunt Amstel 1',p:[52.3679,4.9002]},{n:'Infopunt Centraal (Middenkom)',p:[52.3780,4.9022]}];
 const mk=seq=>seq.map(x=>typeof x==='string'?AP[x]:x);
 const R=[
- {id:'A',from:'cs',to:'cs',c:'#ff5c8a',n:'Alle 19',s:'De complete route in festivalvolgorde, van Centraal Station langs alle 19 werken en via NEMO terug naar Centraal.',
+ {id:'A',from:'cs',to:'cs',c:'#ff5c8a',n:'Alle 19',s:'De complete route: alle 19 werken in festivalvolgorde, een rondje langs de Oosterdok, de oude stad, de Amstel, de Plantage en NEMO.',
   q:[CS,[52.3768,4.9035],[52.3745,4.9058],[52.3732,4.9072],'hope',[52.3725,4.9068],'burman',[52.3710,4.9043],'frag',[52.3690,4.9008],[52.3680,4.8998],'shadow','unbound',[52.3668,4.9010],[52.3660,4.9027],'leap',[52.3638,4.9030],'waterfall',[52.3627,4.9040],[52.3627,4.9072],'nieto',[52.3643,4.9105],'less',[52.3652,4.9100],'m2','fluid','matisse',[52.3664,4.9045],'books','egg','invisible',[52.3690,4.9112],'darth','wirwar','air',[52.3725,4.9140],[52.3733,4.9118],'liquid',[52.3755,4.9095],[52.3770,4.9050],CS]},
- {id:'B',from:'wl',to:'wl',c:'#63e6d9',n:'Amstel & Plantage',s:'Het hart van de route: twaalf werken in een lus vanaf metro Waterlooplein, met het stadhuis, The Leap en de Plantage.',
+ {id:'B',from:'wl',to:'wl',c:'#63e6d9',n:'Amstel & Plantage',s:'Het hart van de route: twaalf werken in een rondje rond Waterlooplein, met het stadhuis, The Leap en de Plantage.',
   q:[WL,[52.3675,4.9000],'shadow','unbound',[52.3668,4.9010],[52.3660,4.9027],'leap',[52.3638,4.9030],'waterfall',[52.3627,4.9040],[52.3627,4.9072],'nieto',[52.3643,4.9105],'less',[52.3652,4.9100],'m2','fluid','matisse',[52.3664,4.9045],'books','egg','invisible',[52.3672,4.9060],WL]},
- {id:'C',from:'cs',to:'wl',c:'#f2e86d',n:'Kort: oude stad',s:'Vijf werken in een klein uur: van Centraal Station via de Montelbaanstoren en het stadhuis naar metro Waterlooplein.',
+ {id:'C',from:'cs',to:'wl',c:'#f2e86d',n:'Kort: oude stad',s:'Vijf werken in een klein uur, tussen Centraal Station en Waterlooplein: langs de Montelbaanstoren en het stadhuis.',
   q:[CS,[52.3768,4.9035],[52.3745,4.9058],[52.3732,4.9072],'hope',[52.3725,4.9068],'burman',[52.3710,4.9043],'frag',[52.3690,4.9008],[52.3680,4.8998],'shadow','unbound',[52.3668,4.9010],WL]},
- {id:'D',from:'wl',to:'cs',c:'#c9a7ff',n:'Oost & NEMO',s:'Van metro Waterlooplein door de Plantage naar NEMO en Centraal: Matisse, Het Ei, Darth Fisher, Light as Air en de zeepprojectie.',
+ {id:'D',from:'wl',to:'cs',c:'#c9a7ff',n:'Oost & NEMO',s:'Door de Plantage naar NEMO: Matisse, Het Ei, Darth Fisher, Light as Air en de zeepprojectie.',
   q:[WL,[52.3664,4.9030],'matisse',[52.3664,4.9045],'books','egg','invisible',[52.3690,4.9112],'darth','wirwar','air',[52.3725,4.9140],[52.3733,4.9118],'liquid',[52.3755,4.9095],[52.3770,4.9050],CS]}
 ];
 R.forEach(r=>{r.p=mk(r.q);r.via=r.q.filter(x=>typeof x==='string')});

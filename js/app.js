@@ -7,6 +7,7 @@ import { plan, PACES, kmhToMps } from './route-optimizer.js';
 import { NAV, hav, lineLen, splitAt, currentManeuver, step, fmtDist, fmtMin } from './navigation.js';
 import * as WS from './walk-state.js';
 import { createGeo } from './geolocation.js';
+import { bestVariant, nearestM } from './fixed-routes.js';
 import { createMap, drawPOI, pinIcon, createMe } from './map.js';
 import { store, initAccount } from './storage.js';
 import { $, esc, icon, announce, offerUndo, initUndo } from './ui.js';
@@ -68,8 +69,10 @@ const legsLine = (legs) => legs.flatMap((l) => l.shape);
 function fitCurrent() {
   if (tab === 'wandel' && walk && walk.legs.length) return map.fitBounds(L.latLngBounds(legsLine(walk.legs.slice(walk.i))), { padding: [40, 40] });
   if (proposal) return map.fitBounds(L.latLngBounds(legsLine(proposal.legs)), { padding: [30, 30] });
-  const g = routeGeo(cur);
-  if (g) map.fitBounds(L.latLngBounds(legsLine(g.legs)), { padding: [24, 24] });
+  const r = R.find((x) => x.id === cur), o = origin();
+  const g = routeGeo(r ? r.id : 'A');
+  const pts = legsLine(g.legs); if (r && o.kind === 'gps') pts.push(o.p);
+  map.fitBounds(L.latLngBounds(pts), { padding: [24, 24] });
 }
 
 /** Centreer p in het deel van de kaart dat zichtbaar is (boven het kunstwerkpaneel op telefoons). */
@@ -117,11 +120,17 @@ function drawRoutes() {
   layers.route.clearLayers();
   if (tab === 'wandel' && walk) return;
   const dim = !!proposal;
-  const order = [...R.filter((r) => r.id !== cur), R.find((r) => r.id === cur)];
+  const sel = R.find((r) => r.id === cur), order = [...R.filter((r) => r !== sel), ...(sel ? [sel] : [])];
   for (const r of order) {
-    const on = r.id === cur && !dim, line = legsLine(routeGeo(r.id).legs);
+    const on = r === sel && !dim, line = legsLine(routeGeo(r.id).legs);
     L.polyline(line, { color: r.c, weight: on ? 9 : 3, opacity: on ? 0.28 : 0.18, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(layers.route);
     if (on) L.polyline(line, { color: r.c, weight: 3.5, opacity: 1, dashArray: '10 8', className: 'glow', interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(layers.route);
+  }
+  // Aanloop vanaf "Vanaf" naar het eerste werk: stippellijn (de echte looproute volgt bij de start).
+  if (sel && !dim) {
+    const o = origin(), b = variantFor(sel, o);
+    if (b && b.connM > 30) L.polyline([o.p, visitOf(b.stops[0])], { color: '#e8f1ef', weight: 2.5, opacity: 0.9, dashArray: '2 7', interactive: false, lineCap: 'round' }).addTo(layers.route);
+    if (o.kind === 'gps') L.circleMarker(o.p, { radius: 8, color: '#0c1416', weight: 3, fillColor: '#63e6d9', fillOpacity: 1, interactive: false }).addTo(layers.route);
   }
 }
 
@@ -184,71 +193,25 @@ $('loc').onclick = () => {
 function flash(text) { announce(text); const el = $('undo'); $('undotxt').textContent = text; $('undobtn').hidden = true; el.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => { el.hidden = true; $('undobtn').hidden = false; }, 5000); }
 
 /* ======================================================================
-   ONTDEK: festivalroutes
+   ONTDEK: vanaf waar, en welke route (zie design/DESIGN.md, "Ontdek: vast of zelf kiezen")
+   Vaste routes hebben geen instellingen en rekenen vanaf "Vanaf". Alleen "Zelf kiezen" heeft instellingen.
    ====================================================================== */
+const ZELF = 'Z';
+const IDX = Object.fromEntries(GEO.ids.map((id, i) => [id, i]));
+const FAR_M = 3000; // verder dan dit van het dichtstbijzijnde werk: afstanden vanaf Centraal Station
 let cur = (() => { try { return localStorage.getItem('alf-route') || 'A'; } catch { return 'A'; } })();
-if (!R.some((r) => r.id === cur)) cur = 'A';
-const entry = { mode: 'begin', k: 0, rev: false };
-let startMoreOpen = false;
+if (cur !== ZELF && !R.some((r) => r.id === cur)) cur = 'A';
 
-$('chips').innerHTML = R.map((r) => `<button class="chip" data-id="${r.id}" aria-pressed="false"><i style="background:${r.c}"></i>${esc(r.n)} <span class="muted" style="font-weight:400">${(routeGeo(r.id).m / 1000).toFixed(1).replace('.', ',')} km</span></button>`).join('');
-$('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) pick(b.dataset.id); });
-
-function pick(id) {
-  cur = id; try { localStorage.setItem('alf-route', id); } catch {}
-  entry.k = 0; clearProposal(); renderRoute(); drawRoutes(); drawPins(); fitCurrent();
-}
-
-function renderRoute() {
-  const r = R.find((x) => x.id === cur), ids = entry.rev ? [...r.via].reverse() : r.via, g = routeGeo(r.id, entry.rev);
-  const from = poi(entry.rev ? r.to : r.from), to = poi(entry.rev ? r.from : r.to);
-  const walkS = g.m / speed(), dwellS = ids.length * prefs.dwell;
-  $('route').innerHTML = `<h2 style="color:${r.c}">${esc(r.n)}</h2>
-  <p style="margin:6px 0 0">${esc(r.s)}</p>
-  <div class="stats">
-    <div><b>${fmtDist(g.m)}</b>looproute</div>
-    <div><b>${fmtMin(walkS)}</b>lopen</div>
-    <div><b>± ${fmtMin(walkS + dwellS)}</b>met kijken</div>
-    <div><b>${ids.length}</b>kunstwerken</div>
-  </div>
-  <p class="small" style="margin-top:0">Van <b>${esc(from.n)}</b> naar <b>${esc(to.n)}</b> · tempo ${PACES[prefs.pace].n.toLowerCase()} (± ${String(PACES[prefs.pace].kmh).replace('.', ',')} km/u), ${Math.round(prefs.dwell / 60)} min per werk</p>
-  <form class="startopts" id="startform">
-    <button class="btn pri wide cta" type="submit">${icon('wandel')} Start wandeling${entry.mode === 'begin' && !entry.rev ? ` bij ${esc(from.n)}` : ''}</button>
-    <details class="more" id="startmore" ${entry.mode !== 'begin' || entry.rev || startMoreOpen ? 'open' : ''}><summary>Andere startplek of richting</summary>
-      <div class="startopts">
-        <fieldset class="seg"><legend>Waar begin je?</legend>
-          ${[['begin', 'Bij ' + from.n], ['gps', 'Vanaf mijn locatie'], ['werk', 'Bij een kunstwerk']].map(([v, t]) => `<label><input type="radio" name="mode" value="${v}" ${entry.mode === v ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}
-        </fieldset>
-        ${entry.mode === 'werk' ? `<label class="vh" for="entryk">Instappen bij</label><select id="entryk">${ids.map((id, k) => `<option value="${k}" ${k === entry.k ? 'selected' : ''}>${noOf(id)}. ${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</option>`).join('')}</select>` : ''}
-        ${entry.mode === 'gps' ? `<p class="notice">Je locatie wordt naar de routeringsdienst van FOSSGIS gestuurd om de aansluiting op de route te berekenen. Er wordt niets bewaard in deze app.</p>` : ''}
-        <label class="check"><input type="checkbox" id="rev" ${entry.rev ? 'checked' : ''}> Andersom lopen</label>
-      </div>
-    </details>
-  </form>
-  <div id="entrymsg"></div>
-  <details class="more"><summary>De ${ids.length} kunstwerken op deze route</summary>
-    <ol class="vial">${ids.map((id) => `<li><button class="vb${S().seen[id] ? ' seen' : ''}" data-id="${id}"><b>${noOf(id)}</b>${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</button></li>`).join('')}</ol>
-  </details>`;
-  document.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === cur)));
-}
-$('route').addEventListener('change', (e) => {
-  if (e.target.name === 'mode') { entry.mode = e.target.value; renderRoute(); $('route').querySelector(`input[value=${entry.mode}]`)?.focus(); }
-  else if (e.target.id === 'entryk') entry.k = +e.target.value;
-  else if (e.target.id === 'rev') { entry.rev = e.target.checked; entry.k = 0; renderRoute(); $('rev').focus(); }
-});
-$('route').addEventListener('click', (e) => { const b = e.target.closest('.vb'); if (b) openSheet(b.dataset.id); });
-$('route').addEventListener('toggle', (e) => { if (e.target.id === 'startmore') startMoreOpen = e.target.open; }, true);
-$('route').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
-  try { await startFixed(); } finally { if (btn.isConnected) btn.disabled = false; }
-});
-
-const msg = (el, html, kind = '') => { $(el).innerHTML = html ? `<p class="msg ${kind}" role="status">${html}</p>` : ''; };
+const msg = (el, html, kind = '') => { if ($(el)) $(el).innerHTML = html ? `<p class="msg ${kind}" role="status">${html}</p>` : ''; };
 const GPS_FOUT = {
   1: 'Geen toestemming voor je locatie. Kies een ander startpunt, of sta locatie toe in je browserinstellingen.',
   2: 'Je locatie is nu niet te bepalen. Kies een ander startpunt.',
   3: 'Het duurt te lang om je locatie te vinden. Probeer het buiten nog eens, of kies een ander startpunt.',
+};
+const VANAF_FOUT = {
+  1: 'Geen toestemming voor je locatie. De afstanden blijven vanaf Centraal Station. Je kunt locatie toestaan in je browserinstellingen.',
+  2: 'Je locatie is nu niet te bepalen. De afstanden blijven vanaf Centraal Station.',
+  3: 'Het duurt te lang om je locatie te vinden. Probeer het buiten nog eens.',
 };
 const ROUTE_FOUT = {
   onbereikbaar: 'De routeringsdienst is nu niet bereikbaar.',
@@ -264,50 +227,157 @@ async function routeOrStraight(pts) {
 }
 const cloneLegs = (legs) => legs.map((l) => ({ ...l, shape: l.shape.map((p) => [...p]), man: (l.man || []).map((x) => ({ ...x })) }));
 
-async function startFixed() {
-  const r = R.find((x) => x.id === cur), ids = entry.rev ? [...r.via].reverse() : [...r.via], g = routeGeo(r.id, entry.rev);
-  const from = poi(entry.rev ? r.to : r.from), to = poi(entry.rev ? r.from : r.to);
-  const base = { kind: 'vast', routeId: r.id, dir: entry.rev ? 'terug' : 'heen', title: r.n + (entry.rev ? ' (andersom)' : ''), pace: prefs.pace, dwell: prefs.dwell, end: { p: GEO.visit[to.id], n: to.n } };
-  msg('entrymsg', '');
-  if (entry.mode === 'begin') return beginWalk(WS.create({ ...base, stops: ids, start: { p: GEO.visit[from.id], n: from.n }, legs: cloneLegs(g.legs) }));
+/* ---------- Vanaf: jouw locatie alleen na een tik (of als je dat zelf liet onthouden) ---------- */
+let here = null, locBusy = false, locMsg = null, remember = !!prefs.loc;
 
-  let k = entry.k, firstLeg, startPt, startN, note = '';
-  if (entry.mode === 'gps') {
-    msg('entrymsg', 'Je locatie wordt gezocht…');
-    let fix;
-    try { fix = await geo.once(15000); } catch (err) { return msg('entrymsg', GPS_FOUT[err.code] || GPS_FOUT[2], 'bad'); }
-    if (fix.acc > 150) note = `Je locatie is nog onnauwkeurig (± ${Math.round(fix.acc)} m). De aansluiting kan iets afwijken.`;
-    msg('entrymsg', 'Aansluiting op de route wordt berekend…');
-    // Instappen bij het werk dat je over het voetpadennetwerk het snelst bereikt.
-    let mx;
-    try { mx = await routing.matrix([fix.p], ids.map(visitOf)); }
-    catch (err) { return msg('entrymsg', (ROUTE_FOUT[err.kind] || ROUTE_FOUT.onbereikbaar) + ' Kies “Bij een kunstwerk” om zonder aansluiting te starten.', 'bad'); }
-    const row = mx.m[0];
-    k = row.reduce((b, d, j) => (d != null && (b < 0 || d < row[b]) ? j : b), -1);
-    if (k < 0) return msg('entrymsg', 'Vanaf jouw plek is geen looproute naar deze festivalroute gevonden.', 'bad');
-    const rr = await routeOrStraight([fix.p, visitOf(ids[k])]);
-    firstLeg = rr.legs[0]; startPt = fix.p; startN = 'Jouw locatie';
-    if (rr.err) note += ' Het eerste stuk is schematisch: ' + ROUTE_FOUT[rr.err];
-  } else {
-    const p = visitOf(ids[k]);
-    firstLeg = { shape: [p, p], m: 0, s: 0, man: [] }; startPt = p; startN = byId(ids[k]).t;
-  }
-  const before = ids.slice(0, k);
-  const legs = [firstLeg, ...cloneLegs(g.legs.slice(k + 1))];
-  showProposal({
-    ...base, stops: ids.slice(k), start: { p: startPt, n: startN }, legs,
-    excluded: before, note,
-    extend: before.length ? async () => {
-      // Werken vóór het instappunt achteraan toevoegen, in festivalvolgorde.
-      const tail = [visitOf(ids[ids.length - 1]), ...before.map(visitOf)];
-      const rr = await routeOrStraight(tail);
-      return { stops: [...ids.slice(k), ...before], legs: [firstLeg, ...cloneLegs(g.legs.slice(k + 1, g.legs.length - 1)), ...rr.legs], end: null, excluded: [], note: rr.err ? 'Het laatste stuk is schematisch: ' + ROUTE_FOUT[rr.err] : '' };
-    } : null,
-  }, 'entrymsg');
+/** Het vertrekpunt voor alle vaste routes. conn(id) = wandelafstand naar werk of station id. */
+function origin() {
+  if (here && (!here.far || here.force)) return { kind: 'gps', p: here.p, n: 'Jouw locatie', conn: (id) => here.row[id] ?? null };
+  return { kind: 'poi', node: 'cs', p: GEO.visit.cs, n: 'Centraal Station', conn: (id) => GEO.matrix.m[IDX.cs][IDX[id]] };
 }
 
+async function useLocation() {
+  if (locBusy) return;
+  locBusy = true; locMsg = null; renderVanaf();
+  try {
+    let fix;
+    try { fix = await geo.once(15000); }
+    catch (err) {
+      locMsg = ['bad', VANAF_FOUT[err.code] || VANAF_FOUT[2]];
+      if (err.code === 1 && prefs.loc) { delete prefs.loc; remember = false; savePrefs(); }
+      return;
+    }
+    // Eén aanvraag: van jou naar alle werken en stations. Daaruit volgen alle routeknoppen.
+    const row = {}; let schatting = false;
+    try { const mx = await routing.matrix([fix.p], GEO.ids.map((id) => GEO.visit[id])); GEO.ids.forEach((id, j) => { row[id] = mx.m[0][j]; }); }
+    catch { schatting = true; GEO.ids.forEach((id) => { row[id] = Math.round(hav(fix.p, GEO.visit[id]) * 1.3); }); }
+    const nearM = nearestM(Object.fromEntries(ART.map((a) => [a.id, row[a.id]])));
+    here = { p: fix.p, acc: fix.acc, at: Date.now(), row, schatting, nearM, far: nearM == null || nearM > FAR_M, force: here?.force || false };
+    if (remember) { prefs.loc = true; savePrefs(); }
+    announce(here.far && !here.force ? 'Je bent ver van het festival. Afstanden blijven vanaf Centraal Station.' : 'Afstanden bijgewerkt vanaf jouw locatie.');
+  } finally {
+    locBusy = false; refreshOntdek();
+  }
+}
+function stopLocation() {
+  here = null; locMsg = null; remember = false; delete prefs.loc; savePrefs();
+  if (geo.on && !locOn && !walk) geo.stop();
+  announce('Locatie wordt niet meer gebruikt. Afstanden vanaf Centraal Station.');
+  refreshOntdek();
+}
+const hhmm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+
+function renderVanaf() {
+  const o = origin();
+  const priv = 'Je locatie gaat naar de routedienst van FOSSGIS e.V. om looproutes te berekenen, afgerond op ± 10 m. Deze app bewaart geen locatie. <a href="#privacy" data-privacy>Privacy</a>';
+  let h;
+  if (locBusy) h = `<p class="vrow"><b>Vanaf</b><span>Je locatie wordt gezocht…</span></p>`;
+  else if (here && o.kind === 'gps') {
+    h = `<p class="vrow"><b>Vanaf</b><span>Jouw locatie · ± ${fmtDist(here.nearM)} van het dichtstbijzijnde werk${here.schatting ? ' (hemelsbreed geschat)' : ''}</span></p>
+      <div class="row"><button class="btn" type="button" data-loc="use">${icon('herbereken', 18)} Ververs <span class="muted">(${hhmm(here.at)})</span></button><button class="btn ghost" type="button" data-loc="stop">Stop met locatie</button></div>`;
+  } else if (here && here.far) {
+    h = `<p class="vrow"><b>Vanaf</b><span>Centraal Station</span></p>
+      <p class="small">Je bent ± ${fmtDist(here.nearM ?? hav(here.p, GEO.visit.cs))} van het festival. Daarom zijn de afstanden vanaf Centraal Station.</p>
+      <div class="row"><button class="btn" type="button" data-loc="force">Toch vanaf mijn locatie</button><button class="btn ghost" type="button" data-loc="stop">Stop met locatie</button></div>`;
+  } else {
+    h = `<p class="vrow"><b>Vanaf</b><span>Centraal Station</span></p>
+      <button class="btn wide" type="button" data-loc="use">${icon('loop', 18)} Gebruik mijn locatie</button>
+      <p class="small">${priv}</p>
+      <label class="check small"><input type="checkbox" id="locremember" ${remember ? 'checked' : ''}> Onthoud op dit apparaat</label>`;
+  }
+  if (locMsg) h += `<p class="msg ${locMsg[0]}" role="status">${esc(locMsg[1])}</p>`;
+  $('vanaf').innerHTML = h;
+}
+$('vanaf').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-loc]'); if (!b) return;
+  if (b.dataset.loc === 'use') useLocation();
+  else if (b.dataset.loc === 'stop') stopLocation();
+  else if (b.dataset.loc === 'force') { here.force = true; refreshOntdek(); }
+});
+$('vanaf').addEventListener('change', (e) => {
+  if (e.target.id !== 'locremember') return;
+  remember = e.target.checked;
+  if (!remember && prefs.loc) { delete prefs.loc; savePrefs(); }
+});
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-privacy]'); if (!a) return;
+  e.preventDefault();
+  const d = $('privacy'); d.open = true; d.closest('details.more').open = true;
+  d.scrollIntoView({ behavior: 'smooth', block: 'start' }); d.querySelector('summary').focus({ preventScroll: true });
+});
+
+/* ---------- Vaste routes vanaf "Vanaf" ---------- */
+const variantFor = (r, o = origin()) => bestVariant({ via: r.via, heen: routeGeo(r.id), terug: routeGeo(r.id, true), loop: r.from === r.to, conn: o.conn });
+function nearestStation(id) {
+  return POI.map((p) => ({ n: p.n, m: GEO.matrix.m[IDX[id]][IDX[p.id]] })).filter((x) => x.m != null).sort((a, b) => a.m - b.m)[0] || null;
+}
+
+function renderChips() {
+  $('chips').innerHTML = R.map((r) => {
+    const b = variantFor(r);
+    return `<button class="chip" type="button" data-id="${r.id}" aria-pressed="${cur === r.id}"><i style="background:${r.c}"></i>${esc(r.n)} <span class="muted" style="font-weight:400">${b ? fmtDist(b.m) : '–'}</span></button>`;
+  }).join('') + `<button class="chip" type="button" data-id="${ZELF}" aria-pressed="${cur === ZELF}">✎ Zelf kiezen</button>`;
+}
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) pick(b.dataset.id); });
+
+function pick(id) {
+  cur = id; try { localStorage.setItem('alf-route', id); } catch {}
+  clearProposal(); renderChips(); renderRoute(); drawRoutes(); drawPins(); fitCurrent();
+}
+function refreshOntdek() { renderVanaf(); renderChips(); renderRoute(); drawRoutes(); drawPins(); fitCurrent(); }
+
+function renderRoute() {
+  if (cur === ZELF) return renderZelf();
+  const r = R.find((x) => x.id === cur), o = origin(), b = variantFor(r, o);
+  if (!b) { $('route').innerHTML = `<h2 style="color:${r.c}">${esc(r.n)}</h2><p class="msg bad">Vanaf ${esc(o.n)} is geen looproute naar deze route gevonden.</p>`; return; }
+  const walkS = b.m / speed(), dwellS = b.stops.length * prefs.dwell;
+  const first = b.stops[0], last = b.stops.at(-1), st = nearestStation(last);
+  $('route').innerHTML = `<h2 style="color:${r.c}">${esc(r.n)}</h2>
+  <p style="margin:6px 0 0">${esc(r.s)}</p>
+  <div class="stats">
+    <div><b>${fmtDist(b.m)}</b>looproute</div>
+    <div><b>${fmtMin(walkS)}</b>lopen</div>
+    <div><b>± ${fmtMin(walkS + dwellS)}</b>met kijken</div>
+    <div><b>${b.stops.length}</b>kunstwerken</div>
+  </div>
+  <p class="small" style="margin-top:0">Vanaf ${o.kind === 'gps' ? 'jouw locatie' : esc(o.n)} eerst ${fmtDist(b.connM)} naar <b>${noOf(first)}. ${esc(byId(first).t)}</b>, dan ${r.from === r.to ? 'de festivalvolgorde rond' : 'langs de route'}${b.dir === 'terug' ? ' (andersom)' : ''}. Je eindigt bij ${noOf(last)}. ${esc(byId(last).t)}${st ? ` (${esc(st.n)} ± ${fmtDist(st.m)})` : ''}. Tijden bij tempo ${PACES[prefs.pace].n.toLowerCase()} en ${Math.round(prefs.dwell / 60)} min per werk.</p>
+  <form class="startopts" id="startform"><button class="btn pri wide cta" type="submit">${icon('wandel')} Start wandeling</button></form>
+  <div id="entrymsg"></div>
+  <details class="more"><summary>De ${b.stops.length} kunstwerken op deze route, in loopvolgorde</summary>
+    <ol class="vial">${b.stops.map((id) => `<li><button class="vb${S().seen[id] ? ' seen' : ''}" data-id="${id}" type="button"><b>${noOf(id)}</b>${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</button></li>`).join('')}</ol>
+  </details>`;
+}
+
+async function startFixed() {
+  const r = R.find((x) => x.id === cur), o = origin(), b = variantFor(r, o);
+  if (!b) return;
+  const first = b.stops[0], L = routeGeo(r.id, b.dir === 'terug').legs, fromPoi = b.dir === 'terug' ? r.to : r.from;
+  let connLeg, note = '';
+  // Vanaf het vertrekpunt van de route zelf ligt de aanloop al klaar: geen aanvraag nodig.
+  if (o.kind === 'poi' && b.k === 0 && o.node === fromPoi) connLeg = cloneLegs([L[0]])[0];
+  else {
+    msg('entrymsg', 'Looproute naar het eerste werk wordt berekend…');
+    const rr = await routeOrStraight([o.p, visitOf(first)]);
+    connLeg = rr.legs[0]; msg('entrymsg', '');
+    if (rr.err) note = ROUTE_FOUT[rr.err] + ' Het stuk naar het eerste werk is een schematische lijn.';
+  }
+  beginWalk(WS.create({ kind: 'vast', routeId: r.id, dir: b.dir, title: r.n, stops: b.stops, start: { p: o.p, n: o.n }, end: null, legs: [connLeg, ...cloneLegs(b.legs)], pace: prefs.pace, dwell: prefs.dwell }));
+  if (note) { recalcState = { kind: 'bad', text: note }; renderWalk(); }
+}
+$('route').addEventListener('click', (e) => { const b = e.target.closest('.vb'); if (b) openSheet(b.dataset.id); });
+$('route').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true;
+  if (e.target.id === 'planner') {
+    btn.textContent = 'Bezig…';
+    try { await computePersonal(); } finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = 'Bereken mijn route'; } }
+  } else {
+    try { await startFixed(); } finally { if (btn.isConnected) btn.disabled = false; }
+  }
+});
+
 /* ======================================================================
-   Routevoorstel (vaste route met instappunt, of persoonlijke route)
+   Routevoorstel (Zelf kiezen)
    ====================================================================== */
 let proposal = null, proposalHost = null;
 function clearProposal() { proposal = null; if (proposalHost) $(proposalHost).innerHTML = ''; proposalHost = null; drawWalkLayer(); drawRoutes(); }
@@ -315,19 +385,20 @@ function showProposal(p, host) {
   if (proposalHost && proposalHost !== host) $(proposalHost).innerHTML = '';
   proposal = p; proposalHost = host;
   const walkM = p.legs.reduce((a, l) => a + l.m, 0), walkS = walkM / speed(p.pace), totalS = walkS + p.stops.length * p.dwell;
-  const schem = p.legs.some((l) => l.schematic);
+  const schem = p.legs.some((l) => l.schematic), trimmed = p.trim && p.trim.total > p.stops.length;
   $(host).innerHTML = `<div class="card" style="margin-top:12px;border-color:var(--acc)" tabindex="-1" id="propcard">
     <h3 style="font-size:20px">Routevoorstel</h3>
+    ${trimmed ? `<div class="msg warn" role="status"><p style="margin:0">Niet alles past binnen ${esc(p.trim.grens)}: <b>${p.stops.length} van de ${p.trim.total}</b> werken.${p.trim.allS ? ` Zonder grens: ± ${fmtMin(p.trim.allS)} · ${fmtDist(p.trim.allM)} lopen.` : ''}</p>
+      <button class="btn" type="button" data-p="nolimit" style="margin-top:8px">Geen grens: neem alle ${p.trim.total} mee</button></div>` : ''}
     ${schem ? '<p><span class="schem">Deels schematisch</span> Rechte lijnen zijn géén looproute.</p>' : ''}
-    <div class="stats"><div><b>${fmtDist(walkM)}</b>lopen</div><div><b>${fmtMin(walkS)}</b>looptijd</div><div><b>± ${fmtMin(totalS)}</b>met kijken</div><div><b>${p.stops.length}</b>werken</div></div>
+    <div class="stats"><div><b>${fmtDist(walkM)}</b>lopen</div><div><b>${fmtMin(walkS)}</b>looptijd</div><div><b>± ${fmtMin(totalS)}</b>met kijken</div><div><b>${p.stops.length}${trimmed ? ` van ${p.trim.total}` : ''}</b>werken</div></div>
     <p class="small" style="margin-top:0">Start: <b>${esc(p.start.n)}</b>${p.end ? ` · Eind: <b>${esc(p.end.n)}</b>` : ' · Geen vast eindpunt'}</p>
     ${p.note ? `<p class="msg warn">${esc(p.note)}</p>` : ''}
-    ${p.kind === 'eigen' ? '<p class="small" style="margin-top:0">Volgorde berekend met een heuristiek: kort, maar niet gegarandeerd de kortst mogelijke.</p>' : ''}
+    <p class="small" style="margin-top:0">Volgorde berekend met een heuristiek: kort, maar niet gegarandeerd de kortst mogelijke.</p>
     <ol class="vial">${p.stops.map((id) => `<li><button class="vb${S().seen[id] ? ' seen' : ''}" data-id="${id}" type="button"><b>${noOf(id)}</b>${esc(byId(id).t)}${S().seen[id] ? ' ✓' : ''}</button></li>`).join('')}</ol>
-    ${p.excluded?.length ? `<details class="more"><summary>${p.excluded.length} ${p.excluded.length === 1 ? 'werk' : 'werken'} niet in deze route${p.excludedWhy ? ` (${esc(p.excludedWhy)})` : ''}</summary><p class="small" style="margin-top:0">Niet in deze route: ${p.excluded.map((id) => `${noOf(id)}. ${esc(byId(id).t)}`).join(', ')}</p></details>` : ''}
+    ${p.excluded?.length ? `<p class="small">Niet in deze route${p.excludedWhy ? ` (${esc(p.excludedWhy)})` : ''}: ${p.excluded.map((id) => `${noOf(id)}. ${esc(byId(id).t)}`).join(', ')}</p>` : ''}
     <div class="row" style="margin-top:12px">
       <button class="btn pri" type="button" data-p="go">${icon('wandel')} Start deze wandeling</button>
-      ${p.extend ? `<button class="btn" type="button" data-p="extend">Neem ook de ${p.excluded.length} overgeslagen werken mee</button>` : ''}
       <button class="btn ghost" type="button" data-p="cancel">Annuleer</button>
     </div></div>`;
   drawRoutes(); drawWalkLayer(); drawPins(); fitCurrent();
@@ -338,91 +409,138 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-p]'); if (!b || !proposal) return;
   if (b.dataset.p === 'cancel') clearProposal();
   else if (b.dataset.p === 'go') { const p = proposal; clearProposal(); beginWalk(WS.create(p)); }
-  else if (b.dataset.p === 'extend') { b.disabled = true; b.textContent = 'Route wordt berekend…'; const x = await proposal.extend(); showProposal({ ...proposal, ...x, extend: null }, proposalHost); }
+  else if (b.dataset.p === 'nolimit') { plannerState.grens = 'geen'; renderPlanner(); b.disabled = true; b.textContent = 'Route wordt berekend…'; await computePersonal(); }
 });
-$('p-ontdek').addEventListener('click', (e) => { const b = e.target.closest('#proposal .vb, #entrymsg .vb'); if (b) openSheet(b.dataset.id); });
+$('p-ontdek').addEventListener('click', (e) => { const b = e.target.closest('#proposal .vb'); if (b) openSheet(b.dataset.id); });
 
 /* ======================================================================
-   ONTDEK: persoonlijke route
+   ONTDEK: Zelf kiezen (alle instellingen)
    ====================================================================== */
-const plannerState = { start: 'cs', startArt: ART[0].id, startPt: null, tijd: '60', eigen: 75, werken: 'todo', fav: false, kies: new Set(), end: 'geen', endPt: null };
+const plannerState = { start: 'vanaf', startArt: ART[0].id, startPt: null, grens: 'geen', tijd: '60', eigen: 75, km: '4', eigenKm: 5, werken: 'todo', fav: false, kies: new Set(), end: 'geen', endPt: null };
 const seg = (name, opts, val, legend) => `<fieldset class="seg"><legend>${legend}</legend>${opts.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${String(val) === String(v) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>`;
+
+function renderZelf() {
+  $('route').innerHTML = `<h2>Zelf kiezen</h2>
+    <p class="muted" style="margin:6px 0 0">Stel alles zelf in: waar je begint, hoeveel tijd of afstand, welke werken en waar je eindigt. De app zoekt een korte volgorde.</p>
+    <form class="planner" id="planner"></form>`;
+  renderPlanner();
+}
+function limits(st = plannerState) {
+  if (st.grens === 'tijd') { const min = st.tijd === 'eigen' ? st.eigen : +st.tijd; return { budget: min * 60, maxM: null, tekst: min < 60 ? `${min} min` : min % 30 ? fmtMin(min * 60) : `${String(min / 60).replace('.', ',')} uur` }; }
+  if (st.grens === 'afstand') { const km = st.km === 'eigen' ? st.eigenKm : +st.km; return { budget: null, maxM: km * 1000, tekst: String(km).replace('.', ',') + ' km' }; }
+  return { budget: null, maxM: null, tekst: '' };
+}
+/** Startpunt van Zelf kiezen. row(id) = wandelafstand naar id als die zonder aanvraag bekend is. */
+function plannerStart(st = plannerState) {
+  if (st.start === 'vanaf') { const o = origin(); return o.kind === 'gps' ? { p: o.p, n: o.n, row: o.conn } : { p: o.p, n: o.n, node: o.node }; }
+  if (st.start === 'kaart') return st.startPt ? { p: st.startPt, n: 'Gekozen startplek', dyn: true } : null;
+  if (st.start === 'werk') return { p: GEO.visit[st.startArt], n: byId(st.startArt).t, node: st.startArt };
+  return { p: GEO.visit[st.start], n: poi(st.start).n, node: st.start };
+}
+function plannerCands(st = plannerState, start = null) {
+  let cands = ART.map((a) => a.id);
+  if (st.werken === 'todo') cands = cands.filter((id) => !S().seen[id]);
+  if (st.werken === 'kies') cands = cands.filter((id) => st.kies.has(id));
+  if (st.fav) for (const a of ART) if (S().seen[a.id] && (S().stars[a.id] || 0) >= 4 && !cands.includes(a.id)) cands.push(a.id);
+  if (start?.node && cands.includes(start.node)) cands = [start.node, ...cands.filter((x) => x !== start.node)];
+  return cands;
+}
+const planWith = (D, sNode, eNode, cands, lim) => plan({ dist: D, start: sNode, end: eNode, cands, speed: speed(), dwell: prefs.dwell, budget: lim.budget, maxM: lim.maxM, weight: (n) => (S().seen[n] ? 0.6 : 1) });
+
+/** Wat kost je keuze? Zonder aanvragen: alleen als het startpunt vooraf bekend is. */
+function estimate() {
+  const el = $('pl-est'); if (!el) return;
+  const st = plannerState, start = plannerStart(st), cands = plannerCands(st, start);
+  if (!start || start.dyn) { el.innerHTML = cands.length ? `${cands.length} ${cands.length === 1 ? 'werk' : 'werken'}. De tijd volgt bij het berekenen.` : ''; return; }
+  if (!cands.length) { el.innerHTML = ''; return; }
+  const D = (a, b) => {
+    if (a === b) return 0;
+    if (a === 'S' || b === 'S') { const o = a === 'S' ? b : a; return start.row(o); }
+    return GEO.matrix.m[IDX[a]][IDX[b]];
+  };
+  const sNode = start.node || 'S';
+  const eNode = st.end === 'cs' ? 'cs' : st.end === 'start' ? sNode : null;
+  const all = planWith(D, sNode, eNode, cands, { budget: null, maxM: null });
+  const label = st.werken === 'all' && cands.length === ART.length ? `Alle ${cands.length} werken` : `${cands.length} ${cands.length === 1 ? 'werk' : 'werken'}`;
+  let h = `${label}: ± ${fmtMin(all.totalS)} met kijken · ${fmtDist(all.walkM)} lopen.`;
+  const lim = limits(st);
+  if (lim.budget != null || lim.maxM != null) {
+    const part = planWith(D, sNode, eNode, cands, lim);
+    if (part.stops.length < all.stops.length) h = `<span class="warn-t">Past niet binnen ${esc(lim.tekst)}: je ziet er dan ± ${part.stops.length} van de ${all.stops.length}.</span> ${h} <button class="btn" type="button" id="pl-nolimit">Geen grens</button>`;
+  }
+  el.innerHTML = h;
+}
+
 function renderPlanner() {
-  const st = plannerState, dyn = st.start === 'gps' || st.start === 'kaart' || st.end === 'kaart';
-  $('planner').innerHTML = `
-    <div><label class="small" for="pl-start" style="display:block;margin:0 0 6px">Startpunt</label>
-      <select id="pl-start" class="sel">${[['gps', 'Mijn huidige locatie'], ['kaart', st.startPt ? 'Gekozen plek op de kaart ✓' : 'Kies een plek op de kaart'], ...POI.map((p) => [p.id, p.n]), ['werk', 'Bij een kunstwerk']].map(([v, t]) => `<option value="${v}" ${st.start === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+  const st = plannerState, f = $('planner'); if (!f) return;
+  const o = origin(), dyn = st.start === 'kaart' || st.end === 'kaart';
+  f.innerHTML = `
+    <div><label class="small" for="pl-start" style="display:block;margin:0 0 6px">Vanaf</label>
+      <select id="pl-start" class="sel">${[['vanaf', (o.kind === 'gps' ? 'Jouw locatie' : o.n) + ' (zoals bovenaan)'], ...POI.map((p) => [p.id, p.n]), ['werk', 'Bij een kunstwerk'], ['kaart', st.startPt ? 'Gekozen plek op de kaart ✓' : 'Kies een plek op de kaart']].map(([v, t]) => `<option value="${v}" ${st.start === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       ${st.start === 'werk' ? `<select id="pl-startart" class="sel" style="margin-top:6px" aria-label="Startkunstwerk">${ART.map((a) => `<option value="${a.id}" ${st.startArt === a.id ? 'selected' : ''}>${noOf(a.id)}. ${esc(a.t)}</option>`).join('')}</select>` : ''}
       ${st.start === 'kaart' ? `<button class="btn" type="button" id="pl-pickstart" style="margin-top:6px">${st.startPt ? 'Andere plek kiezen' : 'Tik op de kaart'}</button>` : ''}
     </div>
-    ${seg('tijd', [['30', '30 min'], ['60', '1 uur'], ['90', '1,5 uur'], ['120', '2 uur'], ['eigen', 'Eigen tijd'], ['geen', 'Geen limiet']], st.tijd, 'Beschikbare tijd')}
-    ${st.tijd === 'eigen' ? `<label class="check" style="min-height:0">Minuten <input type="number" id="pl-eigen" min="10" max="480" step="5" value="${st.eigen}"></label>` : ''}
-    <div>${seg('werken', [['todo', 'Nog niet gezien'], ['all', 'Alle werken'], ['kies', 'Zelf kiezen']], st.werken, 'Welke kunstwerken')}
+    <div>${seg('grens', [['geen', 'Geen grens'], ['tijd', 'Tijd'], ['afstand', 'Afstand']], st.grens, 'Grens')}
+      ${st.grens === 'tijd' ? seg('tijd', [['30', '30 min'], ['60', '1 uur'], ['90', '1,5 uur'], ['120', '2 uur'], ['eigen', 'Eigen tijd']], st.tijd, 'Beschikbare tijd') : ''}
+      ${st.grens === 'tijd' && st.tijd === 'eigen' ? `<label class="check" style="min-height:0">Minuten <input type="number" id="pl-eigen" min="10" max="480" step="5" value="${st.eigen}"></label>` : ''}
+      ${st.grens === 'afstand' ? seg('km', [['2', '2 km'], ['4', '4 km'], ['6', '6 km'], ['8', '8 km'], ['eigen', 'Eigen afstand']], st.km, 'Maximale wandelafstand') : ''}
+      ${st.grens === 'afstand' && st.km === 'eigen' ? `<label class="check" style="min-height:0">Kilometer <input type="number" id="pl-eigenkm" min="0.5" max="30" step="0.5" value="${st.eigenKm}"></label>` : ''}
+    </div>
+    <div>${seg('werken', [['todo', 'Nog niet gezien'], ['all', 'Alle werken'], ['kies', 'Zelf aanvinken']], st.werken, 'Welke kunstwerken')}
       <label class="check"><input type="checkbox" id="pl-fav" ${st.fav ? 'checked' : ''}> Ook favorieten opnieuw bekijken (★★★★ of meer)</label>
       ${st.werken === 'kies' ? `<div class="picklist" role="group" aria-label="Kies kunstwerken">${ART.map((a) => `<label class="check"><input type="checkbox" name="kies" value="${a.id}" ${st.kies.has(a.id) ? 'checked' : ''}> ${noOf(a.id)}. ${esc(a.t)}${S().seen[a.id] ? ' ✓' : ''}</label>`).join('')}</div>` : ''}
     </div>
-    ${seg('pace', Object.entries(PACES).map(([k, v]) => [k, `${v.n} <span class="muted">&nbsp;± ${String(v.kmh).replace('.', ',')} km/u</span>`]), prefs.pace, 'Wandeltempo (schatting)')}
-    ${seg('dwell', [['120', '2 min'], ['300', '5 min'], ['600', '10 min']], prefs.dwell, 'Kijktijd per kunstwerk')}
+    <p class="small est" id="pl-est" aria-live="polite"></p>
     <div><label class="small" for="pl-end" style="display:block;margin:0 0 6px">Eindpunt</label>
       <select id="pl-end" class="sel">${[['geen', 'Geen vast eindpunt'], ['start', 'Terug naar het startpunt'], ['cs', 'Centraal Station'], ['metro', 'Dichtstbijzijnde metrostation'], ['kaart', st.endPt ? 'Gekozen plek op de kaart ✓' : 'Kies een plek op de kaart']].map(([v, t]) => `<option value="${v}" ${st.end === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       ${st.end === 'kaart' ? `<button class="btn" type="button" id="pl-pickend" style="margin-top:6px">${st.endPt ? 'Andere plek kiezen' : 'Tik op de kaart'}</button>` : ''}
     </div>
-    ${dyn ? '<p class="notice">Om de route te berekenen wordt je start- of eindpunt naar de routeringsdienst van FOSSGIS gestuurd. Deze app bewaart geen locatiegeschiedenis.</p>' : ''}
+    <details class="more"><summary>Tempo en kijktijd</summary>
+      ${seg('pace', Object.entries(PACES).map(([k, v]) => [k, `${v.n} <span class="muted">&nbsp;± ${String(v.kmh).replace('.', ',')} km/u</span>`]), prefs.pace, 'Wandeltempo (schatting)')}
+      ${seg('dwell', [['120', '2 min'], ['300', '5 min'], ['600', '10 min']], prefs.dwell, 'Kijktijd per kunstwerk')}
+    </details>
+    ${dyn ? '<p class="notice">Om de route te berekenen gaat de gekozen plek (afgerond op ± 10 m) naar de routeringsdienst van FOSSGIS. Deze app bewaart geen locatiegeschiedenis.</p>' : ''}
     <button class="btn pri wide" type="submit">Bereken mijn route</button>
     <div id="planmsg"></div>`;
-  $('planner').querySelectorAll('select').forEach((s) => { s.style.cssText += 'min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);padding:6px 10px'; });
+  f.querySelectorAll('select').forEach((s) => { s.style.cssText += 'min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line-2);background:var(--bg);padding:6px 10px'; });
+  estimate();
 }
-$('planopen').addEventListener('click', () => {
-  const open = $('planner').hidden; $('planner').hidden = !open; $('planopen').setAttribute('aria-expanded', String(open));
-  $('planopen').textContent = open ? 'Verberg instellingen' : 'Stel je route samen';
-  if (open) { renderPlanner(); $('pl-start').focus(); }
-});
-$('planner').addEventListener('change', (e) => {
-  const t = e.target, st = plannerState; let rerender = true;
+$('route').addEventListener('change', (e) => {
+  const t = e.target, st = plannerState; if (!t.closest('#planner')) return;
+  let rerender = true;
   if (t.id === 'pl-start') st.start = t.value;
   else if (t.id === 'pl-startart') { st.startArt = t.value; rerender = false; }
+  else if (t.name === 'grens') st.grens = t.value;
   else if (t.name === 'tijd') st.tijd = t.value;
   else if (t.id === 'pl-eigen') { st.eigen = Math.max(10, Math.min(480, +t.value || 60)); rerender = false; }
+  else if (t.name === 'km') st.km = t.value;
+  else if (t.id === 'pl-eigenkm') { st.eigenKm = Math.max(0.5, Math.min(30, +t.value || 5)); rerender = false; }
   else if (t.name === 'werken') st.werken = t.value;
   else if (t.id === 'pl-fav') { st.fav = t.checked; rerender = false; }
   else if (t.name === 'kies') { t.checked ? st.kies.add(t.value) : st.kies.delete(t.value); rerender = false; }
-  else if (t.name === 'pace') { prefs.pace = t.value; savePrefs(); renderRoute(); rerender = false; }
-  else if (t.name === 'dwell') { prefs.dwell = +t.value; savePrefs(); renderRoute(); rerender = false; }
+  else if (t.name === 'pace') { prefs.pace = t.value; savePrefs(); rerender = false; }
+  else if (t.name === 'dwell') { prefs.dwell = +t.value; savePrefs(); rerender = false; }
   else if (t.id === 'pl-end') st.end = t.value;
   if (rerender) { const id = t.id || null, nm = t.name, v = t.value; renderPlanner(); (id ? $(id) : $('planner').querySelector(`input[name=${nm}][value="${v}"]`))?.focus(); }
+  else estimate();
 });
-$('planner').addEventListener('click', (e) => {
+$('route').addEventListener('click', (e) => {
+  if (!e.target.closest('#planner')) return;
+  if (e.target.closest('#pl-nolimit')) { plannerState.grens = 'geen'; renderPlanner(); $('planner').querySelector('input[name=grens][value=geen]')?.focus(); return; }
   if (e.target.id === 'pl-pickstart') startPlacing('Tik op de kaart waar je begint', { done: (p) => { plannerState.startPt = p; renderPlanner(); drawPOI(layers.poi, POI, INFO, { start: p }); $('pl-start').focus(); } });
   if (e.target.id === 'pl-pickend') startPlacing('Tik op de kaart waar je wilt eindigen', { done: (p) => { plannerState.endPt = p; renderPlanner(); $('pl-end').focus(); } });
-});
-$('planner').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const btn = e.target.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Bezig…';
-  try { await computePersonal(); } finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = 'Bereken mijn route'; } }
 });
 
 async function computePersonal() {
   const st = plannerState, pm = (h, k) => msg('planmsg', h, k);
   pm('');
   // 1. Startpunt
-  let start;
-  if (st.start === 'gps') {
-    pm('Je locatie wordt gezocht…');
-    try { const f = await geo.once(15000); start = { p: f.p, n: 'Jouw locatie', dyn: true }; }
-    catch (err) { return pm(GPS_FOUT[err.code] || GPS_FOUT[2], 'bad'); }
-  } else if (st.start === 'kaart') {
-    if (!st.startPt) return pm('Kies eerst een startplek op de kaart.', 'warn');
-    start = { p: st.startPt, n: 'Gekozen startplek', dyn: true };
-  } else if (st.start === 'werk') start = { p: GEO.visit[st.startArt], n: byId(st.startArt).t, node: st.startArt };
-  else start = { p: GEO.visit[st.start], n: poi(st.start).n, node: st.start };
+  const start = plannerStart(st);
+  if (!start) return pm('Kies eerst een startplek op de kaart.', 'warn');
 
   // 2. Kandidaten
-  let cands = ART.map((a) => a.id);
-  if (st.werken === 'todo') cands = cands.filter((id) => !S().seen[id]);
-  if (st.werken === 'kies') cands = cands.filter((id) => st.kies.has(id));
-  if (st.fav) for (const a of ART) if (S().seen[a.id] && (S().stars[a.id] || 0) >= 4 && !cands.includes(a.id)) cands.push(a.id);
-  if (start.node && cands.includes(start.node)) cands = [start.node, ...cands.filter((x) => x !== start.node)];
-  if (!cands.length) return pm(st.werken === 'kies' ? 'Kies minstens één kunstwerk.' : 'Je hebt alle kunstwerken al gezien. Kies “Alle werken” of zet favorieten aan.', 'warn');
+  const cands = plannerCands(st, start);
+  if (!cands.length) return pm(st.werken === 'kies' ? 'Vink minstens één kunstwerk aan.' : 'Je hebt alle kunstwerken al gezien. Kies “Alle werken” of zet favorieten aan.', 'warn');
 
   // 3. Eindpunt
   let end = null;
@@ -430,25 +548,24 @@ async function computePersonal() {
   else if (st.end === 'cs') end = { p: GEO.visit.cs, n: 'Centraal Station', node: 'cs' };
   else if (st.end === 'kaart') { if (!st.endPt) return pm('Kies eerst een eindplek op de kaart.', 'warn'); end = { p: st.endPt, n: 'Gekozen eindplek', dyn: true }; }
 
-  // 4. Wandelafstanden: vooraf berekende matrix + alleen wat nodig is voor dynamische punten.
+  // 4. Wandelafstanden: vooraf berekend, jouw locatie uit de aanvraag van "Vanaf", alleen kaartplekken vragen we op.
   pm('Wandelafstanden worden berekend…');
-  const idx = Object.fromEntries(GEO.ids.map((id, i) => [id, i]));
   const dynRows = {};
   try {
     if (start.dyn) dynRows.S = (await routing.matrix([start.p], GEO.ids.map((id) => GEO.visit[id]))).m[0];
-    if (end && end.dyn && !(st.end === 'start')) dynRows.E = (await routing.matrix([end.p], GEO.ids.map((id) => GEO.visit[id]))).m[0];
+    if (end && end.dyn && st.end !== 'start') dynRows.E = (await routing.matrix([end.p], GEO.ids.map((id) => GEO.visit[id]))).m[0];
   } catch (err) { return pm((ROUTE_FOUT[err.kind] || ROUTE_FOUT.onbereikbaar) + ' Kies een vast startpunt (bijv. Centraal Station) om zonder routeringsdienst te plannen.', 'bad'); }
+  const rowS = (o) => (start.row ? start.row(o) : dynRows.S[IDX[o]]);
   const D = (a, b) => {
     if (a === b) return 0;
-    if (a === 'S' || b === 'S') { const o = a === 'S' ? b : a; if (o === 'E') return st.end === 'start' ? 0 : hav(start.p, end.p) * 1.3; return dynRows.S[idx[o]]; }
-    if (a === 'E' || b === 'E') { const o = a === 'E' ? b : a; return st.end === 'start' ? dynRows.S[idx[o]] : dynRows.E[idx[o]]; }
-    return GEO.matrix.m[idx[a]][idx[b]];
+    if (a === 'S' || b === 'S') { const o = a === 'S' ? b : a; if (o === 'E') return st.end === 'start' ? 0 : hav(start.p, end.p) * 1.3; return rowS(o); }
+    if (a === 'E' || b === 'E') { const o = a === 'E' ? b : a; return st.end === 'start' ? rowS(o) : dynRows.E[IDX[o]]; }
+    return GEO.matrix.m[IDX[a]][IDX[b]];
   };
-  const sNode = start.dyn ? 'S' : start.node;
-  let eNode = end ? (end.dyn ? 'E' : end.node) : null;
-  if (st.end === 'start' && !start.dyn) eNode = start.node;
-  const budget = st.tijd === 'geen' ? null : (st.tijd === 'eigen' ? st.eigen : +st.tijd) * 60;
-  const run = (endNode) => plan({ dist: D, start: sNode, end: endNode, cands, speed: speed(), dwell: prefs.dwell, budget, weight: (n) => (S().seen[n] ? 0.6 : 1) });
+  const sNode = start.node || 'S';
+  let eNode = end ? (end.dyn ? 'E' : end.node || (st.end === 'start' ? sNode : null)) : null;
+  const lim = limits(st);
+  const run = (endNode, l = lim) => planWith(D, sNode, endNode, cands, l);
   let res = run(eNode);
   if (st.end === 'metro') {
     // Dichtstbijzijnde metro bij het eind van de route, daarna opnieuw plannen met die metro als eindpunt.
@@ -460,9 +577,10 @@ async function computePersonal() {
   }
   if (!res.stops.length) {
     const nearest = Math.min(...cands.map((c) => D(sNode, c)).filter((x) => x != null));
-    const needS = nearest / speed() + prefs.dwell + (eNode ? 0 : 0);
-    return pm(budget ? `Tijdslimiet ontoereikend: het dichtstbijzijnde werk is al ± ${fmtMin(nearest / speed())} lopen, plus ${Math.round(prefs.dwell / 60)} min kijken (samen ± ${fmtMin(needS)}). Kies meer tijd of een andere start.` : 'Geen route gevonden.', 'bad');
+    if (lim.maxM != null) return pm(`Afstandsgrens te krap: het dichtstbijzijnde werk is al ± ${fmtDist(nearest)} lopen. Kies een grotere afstand of een andere start.`, 'bad');
+    return pm(lim.budget != null ? `Tijdslimiet ontoereikend: het dichtstbijzijnde werk is al ± ${fmtMin(nearest / speed())} lopen, plus ${Math.round(prefs.dwell / 60)} min kijken. Kies meer tijd of een andere start.` : 'Geen route gevonden.', 'bad');
   }
+  const all = lim.budget != null || lim.maxM != null ? run(eNode, { budget: null, maxM: null }) : null;
 
   // 5. Looproute over het voetpadennetwerk voor de gekozen volgorde.
   pm('Looproute wordt berekend…');
@@ -473,7 +591,8 @@ async function computePersonal() {
   showProposal({
     kind: 'eigen', title: 'Mijn route', stops: res.stops, start: { p: start.p, n: start.n }, end: end ? { p: end.p, n: end.n } : null,
     legs: rr.legs, pace: prefs.pace, dwell: prefs.dwell,
-    excluded, excludedWhy: res.unreachable.length ? 'niet bereikbaar te voet' : budget ? 'past niet in je tijd' : '',
+    excluded, excludedWhy: res.unreachable.length ? 'niet bereikbaar te voet' : lim.tekst ? 'past niet binnen je grens' : '',
+    trim: all && res.left.length ? { total: res.stops.length + res.left.length, grens: lim.tekst, allS: all.totalS, allM: all.walkM } : null,
     note: rr.err ? 'De looproute kon niet worden berekend (' + ROUTE_FOUT[rr.err] + ') De lijnen zijn schematisch.' : '',
   }, 'proposal');
 }
@@ -642,7 +761,7 @@ function renderWalk() {
 
 $('p-wandel').addEventListener('click', async (e) => {
   const go = e.target.closest('[data-go]');
-  if (go) { setTab('ontdek'); if (go.dataset.go === 'plan' && $('planner').hidden) $('planopen').click(); return; }
+  if (go) { setTab('ontdek'); if (go.dataset.go === 'plan') pick(ZELF); return; }
   const b = e.target.closest('[data-w]'); if (!b || !walk) return;
   const id = nextId(), act = b.dataset.w;
   if (act !== 'end') endArm = false;
@@ -804,7 +923,7 @@ $('sheet').addEventListener('click', async (e) => {
   if (b.dataset.star) { const n = +b.dataset.star; S().stars[id] = S().stars[id] === n ? 0 : n; if (!S().stars[id]) delete S().stars[id]; save(); renderList(); openSheet(id); $('sheet').querySelector(`[data-star="${n}"]`)?.focus(); return; }
   if (act === 'close') closeSheet();
   else if (act === 'nav') navigateTo(id);
-  else if (act === 'planfrom') { closeSheet(); setTab('ontdek'); plannerState.werken = 'kies'; plannerState.kies = new Set([id]); plannerState.start = 'cs'; if ($('planner').hidden) $('planopen').click(); else renderPlanner(); }
+  else if (act === 'planfrom') { closeSheet(); setTab('ontdek'); plannerState.werken = 'kies'; plannerState.kies = new Set([id]); plannerState.start = 'cs'; pick(ZELF); }
   else if (act === 'seen') {
     const was = S().seen[id];
     if (was) delete S().seen[id]; else S().seen[id] = Date.now();
@@ -866,7 +985,9 @@ initUndo();
 new ResizeObserver(() => document.body.style.setProperty('--ht', ($('hudtop').offsetHeight || 0) + 'px')).observe($('hudtop'));
 // Hoogte van het onderste kaartje: de undo-balk staat erboven en niet over de knoppen (DD-103).
 new ResizeObserver(() => document.body.style.setProperty('--hb', ($('hudbot').offsetHeight || 0) + 'px')).observe($('hudbot'));
-renderRoute(); renderList(); renderResume(); drawRoutes(); drawPins();
+renderVanaf(); renderChips(); renderRoute(); renderList(); renderResume(); drawRoutes(); drawPins();
+// Eerder zelf "onthoud" aangevinkt en de browser geeft al toestemming: meteen vanaf jouw locatie.
+if (prefs.loc) geo.granted().then((g) => { if (g) useLocation(); });
 const startTab = (location.hash || '').slice(1);
 setTab(['ontdek', 'wandel', 'logboek'].includes(startTab) ? startTab : (walk && walk.status === 'actief' ? 'wandel' : 'ontdek'));
 // Hervatten na herladen: GPS alleen automatisch als er al toestemming is.
