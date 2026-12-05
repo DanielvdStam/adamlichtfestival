@@ -18,10 +18,15 @@ async function setup({ context, page, gps = CS, acc = 10, perm = true, fail, see
 }
 const tabBtn = (page, n) => page.locator(`.tab[data-tab=${n}]`);
 const hud = (page) => page.locator('#hudtop');
-const openPlanner = async (page) => { await page.locator('#planopen').click(); await expect(page.locator('#planner')).toBeVisible(); };
+const openPlanner = async (page) => { await page.locator('.chip[data-id=Z]').click(); await expect(page.locator('#planner')).toBeVisible(); };
+const useLoc = (page) => page.getByRole('button', { name: 'Gebruik mijn locatie' }).click();
 const proposal = (page) => page.locator('#propcard');
 const startProposal = (page) => page.getByRole('button', { name: 'Start deze wandeling' }).click();
 const routeCalls = (calls) => calls.filter((c) => c.ep === 'route');
+const undoOverlap = (page) => page.evaluate(() => {
+  const u = document.getElementById('undo').getBoundingClientRect();
+  return [...document.querySelectorAll('#hudbot button')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < u.right && u.left < r.right && r.top < u.bottom && u.top < r.bottom; }).map((x) => x.textContent.trim());
+});
 
 test('starten vanaf het vaste vertrekpunt: geen netwerk nodig, geen Google Maps', async ({ context, page }) => {
   const { calls, err } = await setup({ context, page });
@@ -36,25 +41,65 @@ test('starten vanaf het vaste vertrekpunt: geen netwerk nodig, geen Google Maps'
   expect(err).toEqual([]);
 });
 
-test('starten vanaf een willekeurige GPS-locatie: aansluiting op de route', async ({ context, page }) => {
-  const { calls, err } = await setup({ context, page, gps: GEO.visit.leap });
-  await page.getByText('Andere startplek of richting').click();
-  await page.getByRole('radio', { name: 'Vanaf mijn locatie' }).check();
-  await expect(page.locator('#route .notice')).toContainText('FOSSGIS');
+test('vaste route vanaf jouw locatie: pas na een tik, afgerond, begint bij het dichtstbijzijnde werk', async ({ context, page }) => {
+  const { calls, err } = await setup({ context, page, gps: [52.36345678, 4.90123456] });
+  await page.waitForTimeout(500);
+  expect(calls, 'zonder tik geen aanvraag met je locatie').toHaveLength(0);
+  await expect(page.locator('#vanaf')).toContainText('Centraal Station');
+  await expect(page.locator('#vanaf')).toContainText('FOSSGIS');
+  const kmVoor = await page.locator('.chip[data-id=A] .muted').innerText();
+  await useLoc(page);
+  await expect(page.locator('#vanaf')).toContainText('Jouw locatie');
+  const mx = calls.find((c) => c.ep === 'sources_to_targets');
+  expect(mx.body.sources[0]).toMatchObject({ lat: 52.3635, lon: 4.9012 }); // 4 decimalen
+  await expect(page.locator('.chip[data-id=A] .muted')).not.toHaveText(kmVoor);
+  await page.locator('.chip[data-id=A]').click();
+  // het werk dat het dichtst bij je ligt, komt eerst; alle 19 doen mee
+  await expect(page.locator('#route .stats')).toContainText('19');
   await page.getByRole('button', { name: /^Start wandeling/ }).click();
-  await expect(proposal(page)).toBeVisible();
-  await expect(proposal(page)).toContainText('Jouw locatie');
-  await expect(proposal(page)).toContainText('niet in deze route'); // werken vóór het instappunt worden genoemd
-  expect(calls.some((c) => c.ep === 'sources_to_targets')).toBe(true);
-  await startProposal(page);
-  await expect(hud(page)).toContainText('The Leap');
+  await expect(hud(page)).toContainText('0 van 19');
+  const w = await page.evaluate(() => window.__alf.walk);
+  expect(w.stops).toHaveLength(19);
+  expect(w.start.n).toBe('Jouw locatie');
+  const route = calls.filter((c) => c.ep === 'route');
+  expect(route).toHaveLength(1);
+  expect(route[0].body.locations[0]).toMatchObject({ lat: 52.3635, lon: 4.9012 });
   expect(err).toEqual([]);
 });
 
-test('persoonlijke route van 30 en van 90 minuten', async ({ context, page }) => {
+test('locatie onthouden en weer stoppen', async ({ context, page }) => {
+  const { calls } = await setup({ context, page, gps: GEO.visit.leap });
+  await page.getByLabel('Onthoud op dit apparaat').check();
+  await useLoc(page);
+  await expect(page.locator('#vanaf')).toContainText('Jouw locatie');
+  await page.reload();
+  await expect(page.locator('#vanaf')).toContainText('Jouw locatie');
+  await page.getByRole('button', { name: 'Stop met locatie' }).click();
+  await expect(page.locator('#vanaf')).toContainText('Centraal Station');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alf15-prefs')).loc)).toBeUndefined();
+  const n = calls.length;
+  await page.reload(); await page.waitForTimeout(800);
+  await expect(page.locator('#vanaf')).toContainText('Centraal Station');
+  expect(calls.length, 'na stoppen geen aanvraag meer bij openen').toBe(n);
+  expect(JSON.stringify(await page.evaluate(() => ({ ...localStorage })))).not.toContain('52.36');
+});
+
+test('ver van het festival: afstanden vanaf Centraal Station, tenzij je dat zelf wilt', async ({ context, page }) => {
+  await setup({ context, page, gps: [52.0907, 5.1214] }); // Utrecht
+  const kmCS = await page.locator('.chip[data-id=A] .muted').innerText();
+  await useLoc(page);
+  await expect(page.locator('#vanaf')).toContainText('van het festival');
+  await expect(page.locator('.chip[data-id=A] .muted')).toHaveText(kmCS);
+  await page.getByRole('button', { name: 'Toch vanaf mijn locatie' }).click();
+  await expect(page.locator('#vanaf')).toContainText('Jouw locatie');
+});
+
+test('zelf kiezen: grens op tijd, waarschuwing vooraf en "geen grens" geeft alle werken', async ({ context, page }) => {
   const { err } = await setup({ context, page });
   await openPlanner(page);
+  await page.getByRole('radio', { name: 'Tijd', exact: true }).check();
   await page.getByRole('radio', { name: '30 min', exact: true }).check();
+  await expect(page.locator('#pl-est')).toContainText('Past niet binnen 30 min');
   await page.getByRole('button', { name: 'Bereken mijn route' }).click();
   await expect(proposal(page)).toBeVisible();
   const n30 = await proposal(page).locator('.vial li').count();
@@ -65,8 +110,31 @@ test('persoonlijke route van 30 en van 90 minuten', async ({ context, page }) =>
   await page.getByRole('button', { name: 'Bereken mijn route' }).click();
   await expect(proposal(page).locator('.vial li')).not.toHaveCount(n30);
   expect(await proposal(page).locator('.vial li').count()).toBeGreaterThan(n30);
-  await expect(proposal(page)).toContainText('past niet in je tijd');
+  // ingekort: bovenaan gemeld, met één knop naar alle werken
+  await expect(proposal(page).locator('.msg.warn').first()).toContainText('Niet alles past binnen 1,5 uur');
+  await expect(proposal(page).locator('.stats')).toContainText('van 19');
+  await proposal(page).getByRole('button', { name: /Geen grens/ }).click();
+  await expect(proposal(page).locator('.vial li')).toHaveCount(19);
+  await expect(proposal(page).locator('.msg.warn')).toHaveCount(0);
   expect(err).toEqual([]);
+});
+
+test('zelf kiezen: grens op afstand', async ({ context, page }) => {
+  await setup({ context, page });
+  await openPlanner(page);
+  await page.getByRole('radio', { name: 'Afstand', exact: true }).check();
+  await page.getByRole('radio', { name: '2 km', exact: true }).check();
+  await page.getByRole('button', { name: 'Bereken mijn route' }).click();
+  await expect(proposal(page)).toContainText('Niet alles past binnen 2 km');
+  const p = await page.evaluate(() => [...document.querySelectorAll('#propcard .vial li')].length);
+  expect(p).toBeGreaterThan(0); expect(p).toBeLessThan(19);
+});
+
+test('vaste route "Alle 19" heeft altijd 19 werken, zonder instellingen', async ({ context, page }) => {
+  await setup({ context, page });
+  await page.locator('.chip[data-id=A]').click();
+  await expect(page.locator('#route .stats')).toContainText('19');
+  await expect(page.locator('#route input, #route select')).toHaveCount(0);
 });
 
 test('route terug naar het vertrekpunt en route eindigend bij een metrostation', async ({ context, page }) => {
@@ -83,11 +151,10 @@ test('route terug naar het vertrekpunt en route eindigend bij een metrostation',
 test('bezochte werken uitsluiten en zelf gekozen werken', async ({ context, page }) => {
   await setup({ context, page, seed: { 'alf15-state': { seen: { hope: 1, burman: 1 }, stars: {}, notes: {}, pos: {}, photos: {}, custom: [], ts: 1 } } });
   await openPlanner(page);
-  await page.getByRole('radio', { name: 'Geen limiet', exact: true }).check();
   await page.getByRole('button', { name: 'Bereken mijn route' }).click();
   await expect(proposal(page).locator('.vial li')).toHaveCount(17);
   await expect(proposal(page)).not.toContainText('Little Light');
-  await page.getByRole('radio', { name: 'Zelf kiezen', exact: true }).check();
+  await page.getByRole('radio', { name: 'Zelf aanvinken', exact: true }).check();
   for (const t of ['The Leap', 'Het Ei', 'Liquid Reveries']) await page.locator('.picklist label', { hasText: t }).locator('input').check();
   await page.getByRole('button', { name: 'Bereken mijn route' }).click();
   await expect(proposal(page).locator('.vial li')).toHaveCount(3);
@@ -121,28 +188,32 @@ test('onnauwkeurige GPS wordt gemeld en niet gebruikt', async ({ context, page }
 
 test('geweigerde GPS-toestemming: duidelijke melding, app blijft bruikbaar', async ({ context, page }) => {
   const { err } = await setup({ context, page, perm: false });
-  await page.getByText('Andere startplek of richting').click();
-  await page.getByRole('radio', { name: 'Vanaf mijn locatie' }).check();
+  await useLoc(page);
+  await expect(page.locator('#vanaf')).toContainText(/toestemming|niet te bepalen|te lang/);
+  await expect(page.locator('#vanaf')).toContainText('Centraal Station');
+  // zonder GPS kan de vaste route gewoon, vanaf Centraal Station
   await page.getByRole('button', { name: /^Start wandeling/ }).click();
-  await expect(page.locator('#entrymsg')).toContainText(/toestemming|niet te bepalen/);
-  // zonder GPS kan de vaste route gewoon
-  await page.getByRole('radio', { name: 'Bij Centraal Station' }).check();
-  await page.getByRole('button', { name: /Start wandeling/ }).click();
   await expect(hud(page)).toContainText('Little Light');
   await expect(page.locator('#hudbot .gpsline')).toContainText(/toestemming|GPS/);
+  // DD-102: zonder positie geen afslagen of "0 m", wel de afstand tot het werk
+  await expect(page.locator('#hudbot .instr')).toContainText('Volg de roze lijn');
+  await expect(page.locator('#hudbot .instr .d')).not.toHaveText(/^0 m$/);
+  await expect(page.locator('#hudbot .instr-next')).toHaveCount(0);
   expect(err.filter((e) => !/Geolocation|permission/i.test(e))).toEqual([]);
 });
 
-test('routeringsdienst onbereikbaar of limiet bereikt: nette melding, vaste route werkt', async ({ context, page }) => {
+test('routeringsdienst onbereikbaar: geschatte afstanden, schematische lijnen, vaste route werkt', async ({ context, page }) => {
   await setup({ context, page, fail: 'net', gps: GEO.visit.leap });
+  await useLoc(page);
+  await expect(page.locator('#vanaf')).toContainText('geschat');
   await openPlanner(page);
-  await page.locator('#pl-start').selectOption('gps');
-  await page.getByRole('button', { name: 'Bereken mijn route' }).click();
-  await expect(page.locator('#planmsg')).toContainText('niet bereikbaar');
-  await page.locator('#pl-start').selectOption('cs');
   await page.getByRole('button', { name: 'Bereken mijn route' }).click();
   await expect(proposal(page)).toContainText('Deels schematisch');
   await expect(proposal(page)).toContainText('géén looproute');
+  await page.locator('.chip[data-id=A]').click();
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
+  await expect(hud(page)).toContainText('0 van 19');
+  await expect(page.locator('#hudbot')).toContainText('schematische lijn');
 });
 
 test('limiet bereikt bij herberekenen: vorige route blijft staan', async ({ context, page }) => {
@@ -163,6 +234,9 @@ test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) =
   await page.locator('#hudbot [data-w=seen]').click();
   await expect(hud(page)).toContainText('We Are Here');
   await expect(hud(page)).toContainText('1 van 19');
+  // DD-103: de undo-balk ligt nergens over een knop van het onderste kaartje
+  await expect(page.locator('#undo')).toBeVisible();
+  expect(await undoOverlap(page)).toEqual([]);
   await page.getByRole('button', { name: 'Ongedaan maken' }).click();
   await expect(hud(page)).toContainText('Little Light');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alf15-state')).seen.hope)).toBeUndefined();
@@ -170,6 +244,31 @@ test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) =
   await expect(hud(page)).toContainText('We Are Here');
   await page.locator('#hudbot [data-w=more]').click();
   await expect(page.locator('#hudbot .stoplist')).toContainText('↷ 1. Little Light');
+});
+
+test('eigen werk verwijderen terwijl je erheen loopt: wandeling stopt netjes, ook na herladen', async ({ context, page }) => {
+  const { err } = await setup({ context, page, seed: { 'alf15-state': { seen: {}, stars: {}, notes: {}, pos: { cx: [52.372, 4.905] }, photos: {}, custom: [{ id: 'cx', t: 'Mijn werk' }], ts: 1 } } });
+  await tabBtn(page, 'logboek').click();
+  await page.locator('#arts').getByText('Mijn werk').first().click();
+  await page.locator('#sheet [data-act=nav]').click();
+  await expect(hud(page)).toContainText('Mijn werk');
+  await tabBtn(page, 'logboek').click();
+  await page.locator('#arts').getByText('Mijn werk').first().click();
+  await page.locator('#sheet [data-act=delete]').dispatchEvent('click');
+  await tabBtn(page, 'wandel').click();
+  await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  expect(await page.evaluate(() => localStorage.getItem('alf15-walk'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('#lmap.leaflet-container')).toBeAttached();
+  expect(err).toEqual([]);
+});
+
+test('opgeslagen wandeling met een onbekend werk wordt niet hervat', async ({ context, page }) => {
+  const walk = { v: 1, kind: 'enkel', title: 'Naar weg', stops: ['bestaatniet'], i: 0, done: [], skipped: [], start: { p: CS, n: 'x' }, end: null, legs: [{ shape: [CS, CS], m: 0, s: 0, man: [] }], pace: 'normaal', dwell: 300, status: 'actief' };
+  const { err } = await setup({ context, page, seed: { 'alf15-walk': walk } });
+  await tabBtn(page, 'wandel').click();
+  await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  expect(err).toEqual([]);
 });
 
 test('herladen hervat de wandeling en behoudt foto\'s, sterren en notities', async ({ context, page }) => {
@@ -203,6 +302,11 @@ test('pauzeren en hervatten; wandeling beëindigen', async ({ context, page }) =
   await page.getByRole('button', { name: 'Beëindig wandeling' }).click();
   await page.getByRole('button', { name: /Zeker weten/ }).click();
   await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  // DD-101: de lege staat is echt zichtbaar (niet onder de kaart) en de knoppen zijn aan te tikken
+  for (const b of await page.locator('#walkempty button').all()) {
+    await expect(b).toBeInViewport();
+    expect(await b.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+  }
   expect(await page.evaluate(() => localStorage.getItem('alf15-walk'))).toBeNull();
 });
 

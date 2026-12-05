@@ -53,7 +53,7 @@ test('startpagina: geen fouten, geen horizontaal scrollen, kaart bruikbaar', asy
 test('knoppen zijn groot genoeg om met een vinger te raken', async ({ page }) => {
   await open(page);
   const teKlein = await page.evaluate((min) => {
-    const sel = '#chips button, .zoom button, .tab, #route .seg span, #route button, #planopen, .placebar button';
+    const sel = '#chips button, #vanaf button, #vanaf .check, .zoom button, .tab, #route .seg span, #route button, .placebar button';
     return [...document.querySelectorAll(sel)]
       .filter((el) => el.offsetParent !== null)
       .map((el) => ({ el: (el.id ? '#' + el.id : el.className) + ' ' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 20), ...el.getBoundingClientRect().toJSON() }))
@@ -167,9 +167,55 @@ test('wandelmodus: kaart, kaartjes en knoppen passen zonder overlap', async ({ p
 
 test('persoonlijke route: instellingen passen en zijn te bedienen', async ({ page }, info) => {
   const fouten = await open(page);
-  await page.locator('#planopen').click();
+  await page.locator('.chip[data-id=Z]').click();
   await expect(page.locator('#planner')).toBeVisible();
   await geenHorizontaalScrollen(page);
   await page.locator('#planner').screenshot({ path: info.outputPath('planner.png') });
   expect(fouten).toEqual([]);
+});
+
+/** Cijferrij (.stats): geen getal mag buiten zijn vak lopen of over een ander getal heen vallen.
+ *  Gevonden op de Razr 60 Ultra (373 px): vier kolommen in Syne passen daar niet naast elkaar. */
+async function cijfersPassen(page, sel) {
+  const r = await page.evaluate((sel) => {
+    const box = document.querySelector(sel);
+    const outer = box.parentElement.getBoundingClientRect();
+    const cells = [...box.children].map((c) => ({ t: c.innerText.replace(/\n/g, ' '), r: c.getBoundingClientRect(), b: c.querySelector('b') }));
+    const teBreed = cells.filter((c) => c.b.scrollWidth > c.b.clientWidth + 1 || c.b.getBoundingClientRect().right > c.r.right + 1).map((c) => c.t);
+    const buiten = cells.filter((c) => c.r.left < outer.left - 1 || c.r.right > outer.right + 1).map((c) => c.t);
+    const overlap = [];
+    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+      const a = cells[i].r, b = cells[j].r;
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlap.push(`${cells[i].t} / ${cells[j].t}`);
+    }
+    return { teBreed, buiten, overlap };
+  }, sel);
+  expect(r.teBreed, `${sel}: getal loopt buiten zijn vak`).toEqual([]);
+  expect(r.buiten, `${sel}: cijfer valt buiten de kaart`).toEqual([]);
+  expect(r.overlap, `${sel}: cijfers overlappen`).toEqual([]);
+}
+
+test('cijferrij van route en routevoorstel past zonder overlap', async ({ page }, info) => {
+  const fouten = await open(page);
+  await page.evaluate(() => document.fonts.ready);
+  await cijfersPassen(page, '#route .stats');
+  await page.locator('#route .stats').screenshot({ path: info.outputPath('stats-route.png') });
+  await page.locator('.chip[data-id=Z]').click();
+  await page.locator('#planner input[name=werken][value=all]').check();
+  await page.locator('#planner button[type=submit]').click();
+  await expect(page.locator('#propcard .stats')).toBeVisible({ timeout: 20000 });
+  await cijfersPassen(page, '#propcard .stats');
+  await page.locator('#propcard .stats').screenshot({ path: info.outputPath('stats-voorstel.png') });
+  expect(fouten).toEqual([]);
+});
+
+/** Privacy: bij het laden alleen verzoeken naar het eigen domein en de kaarttegels van OpenStreetMap. */
+test('bij het laden geen verzoeken naar Google, een CDN of de routedienst', async ({ page }) => {
+  const hosts = new Set();
+  page.on('request', (r) => hosts.add(new URL(r.url()).host));
+  await open(page);
+  await page.evaluate(() => document.fonts.ready);
+  const vreemd = [...hosts].filter((h) => h && !/^localhost(:\d+)?$/.test(h) && !/(^|\.)tile\.openstreetmap\.org$/.test(h));
+  expect(vreemd).toEqual([]);
+  expect(await page.evaluate(() => document.fonts.check('800 20px Syne') && document.fonts.check('400 16px Inter'))).toBe(true);
 });

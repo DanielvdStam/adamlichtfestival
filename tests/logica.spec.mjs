@@ -4,8 +4,11 @@ import { plan, pathLen, improve, kmhToMps } from '../js/route-optimizer.js';
 import { NAV, project, step, hav, currentManeuver, arriveRadius } from '../js/navigation.js';
 import * as WS from '../js/walk-state.js';
 import { GEO } from '../js/geodata.js';
-import { decodePolyline } from '../js/routing.js';
+import { decodePolyline, outgoing, setFixedPoints } from '../js/routing.js';
+import { bestVariant, rotate } from '../js/fixed-routes.js';
 import { encode } from './helpers.mjs';
+import { createRequire } from 'node:module';
+const { R } = createRequire(import.meta.url)('../js/data.js');
 
 const idx = Object.fromEntries(GEO.ids.map((id, i) => [id, i]));
 const dist = (a, b) => GEO.matrix.m[idx[a]][idx[b]];
@@ -54,6 +57,13 @@ test.describe('routeoptimalisatie', () => {
     const better = improve(dist, 'cs', bad, 'cs');
     expect(pathLen(dist, 'cs', better, 'cs')).toBeLessThan(pathLen(dist, 'cs', bad, 'cs'));
   });
+});
+
+test('afstandsgrens: de route blijft binnen het aantal meters', () => {
+  const res = plan({ dist, start: 'cs', cands: ARTS.filter((x) => !['cs', 'wl', 'wp', 'nm'].includes(x)), speed: v, dwell: 300, maxM: 3000 });
+  expect(res.walkM).toBeLessThanOrEqual(3000);
+  expect(res.stops.length).toBeGreaterThan(2);
+  expect(res.left.length).toBeGreaterThan(0);
 });
 
 test.describe('navigatie', () => {
@@ -142,4 +152,42 @@ test('vooraf berekende gegevens zijn compleet en realistisch', () => {
   for (const id of ARTS) expect(GEO.visit[id]).toHaveLength(2);
   // Matrix compleet: tussen alle vaste punten is een looproute.
   for (const row of GEO.matrix.m) for (const d of row) expect(d).not.toBeNull();
+});
+
+test('privacy: alleen vaste punten gaan precies naar de routedienst, de rest op 4 decimalen', () => {
+  setFixedPoints([GEO.visit.cs]);
+  expect(outgoing(GEO.visit.cs)).toEqual([+GEO.visit.cs[0].toFixed(6), +GEO.visit.cs[1].toFixed(6)]);
+  expect(outgoing([52.3712345, 4.9012345])).toEqual([52.3712, 4.9012]);
+});
+
+test.describe('vaste routes vanaf jouw plek', () => {
+  const variant = (r, origin) => bestVariant({ via: r.via, heen: GEO.routes[r.id], terug: GEO.routes[r.id + '-terug'], loop: r.from === r.to, conn: (id) => GEO.matrix.m[idx[origin]][idx[id]] });
+  for (const origin of ['cs', 'wl', 'wp', 'nm']) for (const r of R) {
+    test(`${r.n} vanaf ${origin}: alle werken, etappes sluiten aan`, () => {
+      const b = variant(r, origin);
+      expect([...b.stops].sort()).toEqual([...r.via].sort());
+      expect(b.legs.length).toBe(b.stops.length - 1);
+      // elke etappe eindigt bij de kijkplek van de volgende stop
+      b.legs.forEach((l, j) => expect(hav(l.shape.at(-1), GEO.visit[b.stops[j + 1]])).toBeLessThan(25));
+      expect(b.m).toBe(b.connM + b.legs.reduce((a, l) => a + l.m, 0));
+    });
+  }
+  test('rondje begint bij het dichtstbijzijnde werk', () => {
+    for (const r of R.filter((x) => x.from === x.to)) for (const origin of ['cs', 'wl', 'wp', 'nm']) {
+      const d = (id) => GEO.matrix.m[idx[origin]][idx[id]];
+      const b = variant(r, origin);
+      expect(d(b.stops[0])).toBe(Math.min(...r.via.map(d)));
+    }
+  });
+  test('vanaf Centraal Station begint Alle 19 bij het eerste werk, in festivalvolgorde', () => {
+    const b = variant(R.find((r) => r.id === 'A'), 'cs');
+    expect(b.dir).toBe('heen'); expect(b.k).toBe(0); expect(b.stops).toEqual(R.find((r) => r.id === 'A').via);
+  });
+  test('rondje schuift door: van werk k tot het eind en dan via het vertrekpunt naar het begin', () => {
+    const r = R.find((x) => x.id === 'A'), g = GEO.routes.A, k = 5;
+    const { stops, legs } = rotate(r.via, g.legs, k, true);
+    expect(stops).toEqual([...r.via.slice(k), ...r.via.slice(0, k)]);
+    const wrap = legs[r.via.length - k - 1];
+    expect(wrap.m).toBe(g.legs.at(-1).m + g.legs[0].m);
+  });
 });

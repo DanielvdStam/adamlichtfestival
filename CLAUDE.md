@@ -6,7 +6,7 @@ Context voor Claude Code. Dit project begon in een claude.ai-chat op 4 december 
 Een gratis, statische website met een interactieve kaart van **Amsterdam Light Festival, editie 15** (26 nov 2026 – 17 jan 2027, elke avond 16:30–23:00, op 31 dec tot 21:00). Aanleiding: de officiële route-app kost € 7,99. Eigenaar: Daniel (Nederlandstalig, ervaren front-end developer). Antwoord in het Nederlands.
 
 ## Structuur
-Statische site (GitHub Pages), vanilla JS als ES-modules, Leaflet 1.9.4 via cdnjs. Ontwerp: `design/DESIGN.md`, routering: `design/ROUTING.md`.
+Statische site (GitHub Pages), vanilla JS als ES-modules, Leaflet 1.9.4 en de lettertypen (Syne, Inter) staan lokaal in `vendor/` en `fonts/`: bij het laden gaan er geen verzoeken naar Google of een CDN. Ontwerp: `design/DESIGN.md`, routering: `design/ROUTING.md`.
 - `index.html`: opmaak; drie panelen (Ontdek, Wandel, Logboek), één gedeelde kaart, onderbalk.
 - `css/app.css`: alle CSS, tokens bovenaan (`:root`).
 - `js/data.js`: `SRC`, `ART` (19 kunstwerken), `POI` (CS + metro's), `INFO`, `ORPHANS`, routes `R` (`from`/`to` = POI-id, `via` = kunstwerken in festivalvolgorde). Klassiek script, ook `require`-baar voor Node.
@@ -32,7 +32,8 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 
 ## Stand en openstaande taken
 - **Fase 1 (wandelgids)** live sinds 5 dec. 2026: Ontdek/Wandel/Logboek, echte looproutes, persoonlijke route, GPS-navigatie. Elke volgende merge naar main alleen met toestemming van Daniel.
-- Open uit de design-director-audit (5 dec.): DD-101 lege Wandel-staat op mobiel onder de kaart, DD-102 "0 m"/binneninstructies zonder GPS, DD-103 undo-balk over de knoppen van het eindscherm; P2/P3: DD-104 knop "Probeer opnieuw", DD-105 rustigere kaart 's avonds, DD-106 afslagen voorlezen (experiment), DD-107 link om de kaart over te slaan.
+- Uit de design-director-audit (5 dec.): DD-101, DD-102 en DD-103 opgelost op develop (5 dec.). Nog open, P2/P3: DD-104 knop "Probeer opnieuw", DD-105 rustigere kaart 's avonds, DD-106 afslagen voorlezen (experiment), DD-107 link om de kaart over te slaan.
+- Op develop (5 dec., nog niet op main): nieuw Ontdek. *Vanaf* (jouw locatie pas na een tik, onthouden alleen als je dat aanvinkt), vaste routes zonder instellingen vanaf jouw plek (`js/fixed-routes.js`), *Zelf kiezen* met grens op tijd of afstand, privacyverklaring, lettertypen en Leaflet lokaal. Zie design/DESIGN.md, "Ontdek: vast of zelf kiezen". `npm run serve` gebruikt `tools/serve.mjs` (geen cache, nodig voor testen via adb).
 - Openstaand na fase 1: praktijktest in Amsterdam (zie design/ROUTING.md), app melden in de Valhalla GitHub Discussions (eigenaar), foto's naar IndexedDB, PWA/offline (buiten fase 1).
 - Optioneel: kunstenaar zoeken voor de drie werken zonder kunstenaar.
 

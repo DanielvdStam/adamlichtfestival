@@ -33,7 +33,7 @@ module.exports = defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'python3 -m http.server 8080',
+    command: 'node tools/serve.mjs 8080',
     url: 'http://localhost:8080',
     reuseExistingServer: true,
   },

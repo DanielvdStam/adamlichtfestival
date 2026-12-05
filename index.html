@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#0c1416">
 <title>Lichtfestival wandelgids · alle 19 werken, gratis</title>
 <meta name="description" content="Gratis wandelgids voor Amsterdam Light Festival editie 15: kaart, looproutes met GPS, je eigen route en een logboek.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<!-- Alles van eigen domein: geen verzoeken naar Google of een CDN bij het laden (privacy). -->
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-tab="ontdek">
@@ -42,15 +44,10 @@
     <section class="panel" id="p-ontdek" aria-labelledby="h-ontdek">
       <h2 class="vh" id="h-ontdek">Ontdek</h2>
       <div id="resume"></div>
+      <div class="vanaf" id="vanaf"></div>
       <div class="chips" id="chips" role="group" aria-label="Kies een festivalroute"></div>
       <article class="card" id="route" aria-live="polite"></article>
-      <article class="card" id="mine">
-        <h2>Mijn persoonlijke route</h2>
-        <p class="muted" style="margin:6px 0 0">Kies hoeveel tijd je hebt en waar je begint. De app zoekt welke werken passen en in welke volgorde je ze het handigst loopt.</p>
-        <button class="btn wide" id="planopen" aria-expanded="false" aria-controls="planner" style="margin-top:12px">Stel je route samen</button>
-        <form class="planner" id="planner" hidden></form>
-        <div id="proposal" aria-live="polite"></div>
-      </article>
+      <div id="proposal" aria-live="polite"></div>
       <details class="more card">
         <summary>Handig om te weten en bronnen</summary>
         <div class="prac">
@@ -59,6 +56,15 @@
           <div><b>Infopunten</b><span>Amstel 1 (ingang Zwanenburgwal) en de Middenkom van Centraal. Do–zo 16:30–21:00, in de kerstvakantie dagelijks; dicht 25 en 31 dec.</span></div>
           <div><b>Afstanden</b><span>Gemeten over het voetpadennetwerk van OpenStreetMap. Looptijden zijn schattingen op basis van het tempo dat je kiest.</span></div>
         </div>
+        <details class="privacy" id="privacy">
+          <summary>Privacy</summary>
+          <div class="prac">
+            <div><b>Wat er op je toestel blijft</b><span>Je logboek (gezien, sterren, notities, foto's), je lopende wandeling en je voorkeuren staan alleen in je browser op dit apparaat. Wis ze via je browserinstellingen (sitegegevens).</span></div>
+            <div><b>Je locatie</b><span>Alleen als je op <i>Gebruik mijn locatie</i> tikt (of een wandeling start) vraagt de app je locatie aan je browser. Om looproutes te berekenen gaat die, afgerond op ± 10 m, naar de routedienst van FOSSGIS e.V. Deze app bewaart geen locatiegeschiedenis. Met <i>Onthoud op dit apparaat</i> wordt alleen bewaard dát je dit wilt, niet waar je bent. <i>Stop met locatie</i> zet het uit.</span></div>
+            <div><b>Andere diensten</b><span>De kaarttegels komen van OpenStreetMap; daarbij ziet die server je IP-adres, zoals bij elke website. Routes komen van de openbare Valhalla-server van FOSSGIS e.V., die aanvragen in een logbestand bewaart: zie <a href="https://www.fossgis.de/datenschutzerklärung">hun privacyverklaring</a>. Lettertypen en kaartsoftware komen van deze site zelf, niet van Google of een CDN.</span></div>
+            <div><b>Geen tracking</b><span>Geen cookies, geen statistieken, geen advertenties. De Google Afbeeldingen-link bij een kunstwerk opent alleen als je erop tikt.</span></div>
+          </div>
+        </details>
         <footer class="src">
           Bronnen:
           <ul>
@@ -118,7 +124,7 @@
 <div class="vh" id="live" aria-live="polite"></div>
 <input type="file" id="fileIn" accept="image/*" multiple hidden>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/data.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
