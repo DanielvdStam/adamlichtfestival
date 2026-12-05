@@ -24,6 +24,7 @@ const ios = (name) => ({ ...devices[name], ...(process.env.WEBKIT ? {} : { brows
 module.exports = defineConfig({
   testDir: 'tests',
   timeout: 30_000,
+  fullyParallel: true,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
@@ -37,16 +38,24 @@ module.exports = defineConfig({
     reuseExistingServer: true,
   },
   projects: [
-    { name: 'Razr 60 Ultra binnen', use: razr(373, 794, 3.275) },
-    { name: 'Razr 60 Ultra buiten', use: razr(480, 354, 2.25) },
-    { name: 'iPhone SE', use: ios('iPhone SE (3rd gen)') },
-    { name: 'iPhone 15', use: ios('iPhone 15') },
-    { name: 'iPhone 15 Pro Max', use: ios('iPhone 15 Pro Max') },
-    { name: 'Samsung Galaxy S24', use: { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } } },
-    { name: 'Samsung Galaxy A-serie', use: { ...devices['Pixel 7'], viewport: { width: 384, height: 832 } } },
-    { name: 'Pixel 7', use: devices['Pixel 7'] },
-    { name: 'iPad Mini', use: ios('iPad Mini') },
-    { name: 'Laptop 1366', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } } },
-    { name: 'Desktop 1920', use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } } },
+    // Logica zonder browser (één keer).
+    { name: 'logica', testMatch: /logica\.spec\.mjs/ },
+    // UX-basischecks op alle toestellen; wandelstromen (GPS, routering) op drie representatieve maten.
+    ...[
+      ['Razr 60 Ultra binnen', razr(373, 794, 3.275), true],
+      ['Razr 60 Ultra buiten', razr(480, 354, 2.25)],
+      ['Smal 320', { ...devices['iPhone SE'], viewport: { width: 320, height: 568 }, browserName: process.env.WEBKIT ? 'webkit' : 'chromium', defaultBrowserType: process.env.WEBKIT ? 'webkit' : 'chromium' }],
+      ['iPhone SE', ios('iPhone SE (3rd gen)')],
+      ['iPhone 14 (390)', ios('iPhone 14'), true],
+      ['iPhone 15', ios('iPhone 15')],
+      ['iPhone 15 Pro Max (430)', ios('iPhone 15 Pro Max')],
+      ['Samsung Galaxy S24', { ...devices['Pixel 7'], viewport: { width: 360, height: 780 } }],
+      ['Samsung Galaxy A-serie', { ...devices['Pixel 7'], viewport: { width: 384, height: 832 } }],
+      ['Pixel 7', devices['Pixel 7']],
+      ['iPad Mini (768)', ios('iPad Mini')],
+      ['Laptop 1366', { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } }],
+      ['Desktop 1440', { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, true],
+      ['Desktop 1920', { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } }],
+    ].map(([name, use, flows]) => ({ name, use, testMatch: flows ? /(ux\.spec\.js|wandel\.spec\.mjs)$/ : /ux\.spec\.js$/ })),
   ],
 });
