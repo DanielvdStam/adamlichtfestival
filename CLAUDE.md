@@ -33,6 +33,7 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 ## Stand en openstaande taken
 - **Fase 1 (wandelgids)** live sinds 5 dec. 2026: Ontdek/Wandel/Logboek, echte looproutes, persoonlijke route, GPS-navigatie. Elke volgende merge naar main alleen met toestemming van Daniel.
 - Uit de design-director-audit (5 dec.): DD-101, DD-102 en DD-103 opgelost op develop (5 dec.). Nog open, P2/P3: DD-104 knop "Probeer opnieuw", DD-105 rustigere kaart 's avonds, DD-106 afslagen voorlezen (experiment), DD-107 link om de kaart over te slaan.
+- Op develop (5 dec., nog niet op main): nieuw Ontdek. *Vanaf* (jouw locatie pas na een tik, onthouden alleen als je dat aanvinkt), vaste routes zonder instellingen vanaf jouw plek (`js/fixed-routes.js`), *Zelf kiezen* met grens op tijd of afstand, privacyverklaring, lettertypen en Leaflet lokaal. Zie design/DESIGN.md, "Ontdek: vast of zelf kiezen". `npm run serve` gebruikt `tools/serve.mjs` (geen cache, nodig voor testen via adb).
 - Openstaand na fase 1: praktijktest in Amsterdam (zie design/ROUTING.md), app melden in de Valhalla GitHub Discussions (eigenaar), foto's naar IndexedDB, PWA/offline (buiten fase 1).
 - Optioneel: kunstenaar zoeken voor de drie werken zonder kunstenaar.
 
