@@ -115,7 +115,11 @@ button,input,textarea,select{font:inherit;color:inherit}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);padding:16px;margin-top:12px}
 .card h2{font-size:24px}
 #route>p:first-of-type{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.stats{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:12px;margin:12px 0;color:var(--mut);font-size:13px}
+/* Cijferrij: twee bij twee, vier naast elkaar alleen als de kaart breed genoeg is (Syne is breed:
+   op 373 px vielen de getallen over elkaar heen). Getest in ux.spec.js, "cijferrij". */
+#route,#propcard{container-type:inline-size}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));justify-content:start;gap:10px 32px;margin:12px 0;color:var(--mut);font-size:13px}
+@container (min-width:27rem){.stats{grid-template-columns:repeat(4,auto);justify-content:space-between;gap:12px}}
 .stats b{display:block;font-variant-numeric:tabular-nums;color:var(--ink);font-size:17px;font-family:var(--font-h);white-space:nowrap}
 .startopts{display:grid;gap:10px;margin:14px 0}
 .startopts select{min-height:var(--tap);border-radius:var(--r-s);border:1px solid var(--line-2);background:var(--bg);padding:6px 10px;width:100%}

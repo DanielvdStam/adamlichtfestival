@@ -173,3 +173,39 @@ test('persoonlijke route: instellingen passen en zijn te bedienen', async ({ pag
   await page.locator('#planner').screenshot({ path: info.outputPath('planner.png') });
   expect(fouten).toEqual([]);
 });
+
+/** Cijferrij (.stats): geen getal mag buiten zijn vak lopen of over een ander getal heen vallen.
+ *  Gevonden op de Razr 60 Ultra (373 px): vier kolommen in Syne passen daar niet naast elkaar. */
+async function cijfersPassen(page, sel) {
+  const r = await page.evaluate((sel) => {
+    const box = document.querySelector(sel);
+    const outer = box.parentElement.getBoundingClientRect();
+    const cells = [...box.children].map((c) => ({ t: c.innerText.replace(/\n/g, ' '), r: c.getBoundingClientRect(), b: c.querySelector('b') }));
+    const teBreed = cells.filter((c) => c.b.scrollWidth > c.b.clientWidth + 1 || c.b.getBoundingClientRect().right > c.r.right + 1).map((c) => c.t);
+    const buiten = cells.filter((c) => c.r.left < outer.left - 1 || c.r.right > outer.right + 1).map((c) => c.t);
+    const overlap = [];
+    for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+      const a = cells[i].r, b = cells[j].r;
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlap.push(`${cells[i].t} / ${cells[j].t}`);
+    }
+    return { teBreed, buiten, overlap };
+  }, sel);
+  expect(r.teBreed, `${sel}: getal loopt buiten zijn vak`).toEqual([]);
+  expect(r.buiten, `${sel}: cijfer valt buiten de kaart`).toEqual([]);
+  expect(r.overlap, `${sel}: cijfers overlappen`).toEqual([]);
+}
+
+test('cijferrij van route en routevoorstel past zonder overlap', async ({ page }, info) => {
+  const fouten = await open(page);
+  await page.evaluate(() => document.fonts.ready);
+  await cijfersPassen(page, '#route .stats');
+  await page.locator('#route .stats').screenshot({ path: info.outputPath('stats-route.png') });
+  await page.locator('#planopen').click();
+  await page.locator('#planner input[name=werken][value=all]').check();
+  await page.locator('#planner input[name=tijd][value=geen]').check();
+  await page.locator('#planner button[type=submit]').click();
+  await expect(page.locator('#propcard .stats')).toBeVisible({ timeout: 20000 });
+  await cijfersPassen(page, '#propcard .stats');
+  await page.locator('#propcard .stats').screenshot({ path: info.outputPath('stats-voorstel.png') });
+  expect(fouten).toEqual([]);
+});
