@@ -32,7 +32,7 @@ Opslag: alles in `localStorage` (`alf15-state`). Foto's zijn verkleinde data-URL
 
 ## Stand en openstaande taken
 - **Fase 1 (wandelgids)** live sinds 5 dec. 2026: Ontdek/Wandel/Logboek, echte looproutes, persoonlijke route, GPS-navigatie. Elke volgende merge naar main alleen met toestemming van Daniel.
-- Open uit de design-director-audit (5 dec.): DD-101 lege Wandel-staat op mobiel onder de kaart, DD-102 "0 m"/binneninstructies zonder GPS, DD-103 undo-balk over de knoppen van het eindscherm; P2/P3: DD-104 knop "Probeer opnieuw", DD-105 rustigere kaart 's avonds, DD-106 afslagen voorlezen (experiment), DD-107 link om de kaart over te slaan.
+- Uit de design-director-audit (5 dec.): DD-101, DD-102 en DD-103 opgelost op develop (5 dec.). Nog open, P2/P3: DD-104 knop "Probeer opnieuw", DD-105 rustigere kaart 's avonds, DD-106 afslagen voorlezen (experiment), DD-107 link om de kaart over te slaan.
 - Openstaand na fase 1: praktijktest in Amsterdam (zie design/ROUTING.md), app melden in de Valhalla GitHub Discussions (eigenaar), foto's naar IndexedDB, PWA/offline (buiten fase 1).
 - Optioneel: kunstenaar zoeken voor de drie werken zonder kunstenaar.
 
