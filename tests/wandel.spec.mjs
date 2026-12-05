@@ -183,6 +183,31 @@ test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) =
   await expect(page.locator('#hudbot .stoplist')).toContainText('↷ 1. Little Light');
 });
 
+test('eigen werk verwijderen terwijl je erheen loopt: wandeling stopt netjes, ook na herladen', async ({ context, page }) => {
+  const { err } = await setup({ context, page, seed: { 'alf15-state': { seen: {}, stars: {}, notes: {}, pos: { cx: [52.372, 4.905] }, photos: {}, custom: [{ id: 'cx', t: 'Mijn werk' }], ts: 1 } } });
+  await tabBtn(page, 'logboek').click();
+  await page.locator('#arts').getByText('Mijn werk').first().click();
+  await page.locator('#sheet [data-act=nav]').click();
+  await expect(hud(page)).toContainText('Mijn werk');
+  await tabBtn(page, 'logboek').click();
+  await page.locator('#arts').getByText('Mijn werk').first().click();
+  await page.locator('#sheet [data-act=delete]').dispatchEvent('click');
+  await tabBtn(page, 'wandel').click();
+  await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  expect(await page.evaluate(() => localStorage.getItem('alf15-walk'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('#lmap.leaflet-container')).toBeAttached();
+  expect(err).toEqual([]);
+});
+
+test('opgeslagen wandeling met een onbekend werk wordt niet hervat', async ({ context, page }) => {
+  const walk = { v: 1, kind: 'enkel', title: 'Naar weg', stops: ['bestaatniet'], i: 0, done: [], skipped: [], start: { p: CS, n: 'x' }, end: null, legs: [{ shape: [CS, CS], m: 0, s: 0, man: [] }], pace: 'normaal', dwell: 300, status: 'actief' };
+  const { err } = await setup({ context, page, seed: { 'alf15-walk': walk } });
+  await tabBtn(page, 'wandel').click();
+  await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  expect(err).toEqual([]);
+});
+
 test('herladen hervat de wandeling en behoudt foto\'s, sterren en notities', async ({ context, page }) => {
   const foto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   await setup({ context, page, seed: { 'alf15-state': { seen: {}, stars: { leap: 5 }, notes: { leap: 'Mooi bij nacht' }, pos: {}, photos: { leap: [foto] }, custom: [{ id: 'c1', t: 'Mijn vondst', a: '', d: '' }], ts: 5 } } });

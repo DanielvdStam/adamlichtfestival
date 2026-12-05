@@ -481,6 +481,8 @@ async function computePersonal() {
    WANDEL
    ====================================================================== */
 let walk = WS.load(), tracker = {}, recalcCtrl = null, recalcState = null, endArm = false, moreOpen = false;
+// Een wandeling naar een werk dat niet meer bestaat (bijv. een verwijderd eigen werk) is niet te hervatten.
+if (walk && walk.stops.some((x) => !byId(x))) { walk = null; WS.save(null); }
 const nextId = () => walk && WS.nextId(walk);
 const curLeg = () => walk && walk.legs[walk.i];
 const persist = () => WS.save(walk);
@@ -821,7 +823,10 @@ $('sheet').addEventListener('click', async (e) => {
     if (assets && !v.startsWith('data:')) try { assets.delete(v); } catch {}
     renderList(); openSheet(id);
   } else if (act === 'prev') stepArt(-1); else if (act === 'next') stepArt(1);
-  else if (act === 'delete') { S().custom = S().custom.filter((c) => c.id !== id); for (const k of ['seen', 'stars', 'notes', 'pos', 'photos']) delete S()[k][id]; save(); closeSheet(); renderList(); }
+  else if (act === 'delete') {
+    // Loop je naar dit werk? Dan stopt die wandeling: er is geen bestemming meer.
+    if (walk && walk.stops.includes(id)) { walk = null; WS.save(null); geo.on && !locOn && geo.stop(); recalcState = null; renderWalk(); renderResume(); drawWalkLayer(); }
+    S().custom = S().custom.filter((c) => c.id !== id); for (const k of ['seen', 'stars', 'notes', 'pos', 'photos']) delete S()[k][id]; save(); closeSheet(); renderList(); }
   else if (act === 'speak') speakArt(id, b);
 });
 let ntmr = 0;
