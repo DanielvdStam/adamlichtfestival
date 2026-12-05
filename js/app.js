@@ -552,7 +552,7 @@ function gpsLine() {
   const s = gpsStatus;
   if (walk.status === 'gepauzeerd') return ['', 'Gepauzeerd: GPS staat uit.'];
   if (s === 'zoeken') return ['warn', 'GPS zoeken…'];
-  if (s === 'geweigerd') return ['bad', 'Geen toestemming voor GPS. Volg de route op de kaart en tik op “Gezien” bij elk werk.'];
+  if (s === 'geweigerd') return ['bad', 'Geen toestemming voor GPS. Tik op “Gezien” bij elk werk.'];
   if (s === 'onbeschikbaar') return ['bad', 'GPS is op dit apparaat niet beschikbaar.'];
   if (s === 'uit') return ['', 'GPS staat uit.'];
   if (navInfo?.status === 'onnauwkeurig') return ['warn', `GPS onnauwkeurig (± ${Math.round(navInfo.acc)} m). Afwijking en aankomst worden even niet gecontroleerd.`];
@@ -598,11 +598,14 @@ function renderWalk() {
   let instr;
   if (!leg || leg.schematic) instr = `<p class="msg warn" style="margin:0"><span class="schem">Schematisch</span> Er is geen looproute voor dit stuk. De lijn is hemelsbreed; loop zelf richting het kunstwerk.</p>`;
   else {
-    const pr = navInfo?.pr;
-    const mv = pr ? currentManeuver(leg, pr) : { now: leg.man[0], next: leg.man[1], toNext: leg.man[0]?.m };
-    instr = mv.next && mv.toNext != null
-      ? `<div class="instr"><span class="d">${fmtDist(mv.toNext)}</span><span>${esc(mv.next.t)}</span></div><p class="instr-next">Nu: ${esc(mv.now?.t || '')}</p>`
-      : `<div class="instr"><span class="d">${fmtDist(n.toNext)}</span><span>${esc(mv.now?.t || 'Loop naar het kunstwerk')}</span></div>`;
+    // Afslagen alleen met een bekende positie: zonder GPS weten we niet waar je bent (DD-102).
+    const pr = navInfo?.pr, d = (m) => (m < 10 ? 'Nu' : fmtDist(m));
+    const mv = pr && currentManeuver(leg, pr);
+    instr = !mv
+      ? `<div class="instr"><span class="d">${fmtDist(n.toNext)}</span><span>Volg de roze lijn op de kaart naar het kunstwerk</span></div>`
+      : mv.next && mv.toNext != null
+        ? `<div class="instr"><span class="d">${d(mv.toNext)}</span><span>${esc(mv.next.t)}</span></div><p class="instr-next">Nu: ${esc(mv.now?.t || '')}</p>`
+        : `<div class="instr"><span class="d">${d(n.toNext)}</span><span>${esc(mv.now?.t || 'Loop naar het kunstwerk')}</span></div>`;
   }
   const arrived = arrivedFor === id;
   const [gk, gt] = gpsLine();
@@ -855,6 +858,8 @@ $('fileIn').addEventListener('change', (e) => { const fs = [...e.target.files].f
 initUndo();
 // Hoogte van het bovenste wandelkaartje als CSS-variabele, zodat de volg-mij-knop er net onder staat.
 new ResizeObserver(() => document.body.style.setProperty('--ht', ($('hudtop').offsetHeight || 0) + 'px')).observe($('hudtop'));
+// Hoogte van het onderste kaartje: de undo-balk staat erboven en niet over de knoppen (DD-103).
+new ResizeObserver(() => document.body.style.setProperty('--hb', ($('hudbot').offsetHeight || 0) + 'px')).observe($('hudbot'));
 renderRoute(); renderList(); renderResume(); drawRoutes(); drawPins();
 const startTab = (location.hash || '').slice(1);
 setTab(['ontdek', 'wandel', 'logboek'].includes(startTab) ? startTab : (walk && walk.status === 'actief' ? 'wandel' : 'ontdek'));

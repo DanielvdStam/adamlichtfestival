@@ -22,6 +22,10 @@ const openPlanner = async (page) => { await page.locator('#planopen').click(); a
 const proposal = (page) => page.locator('#propcard');
 const startProposal = (page) => page.getByRole('button', { name: 'Start deze wandeling' }).click();
 const routeCalls = (calls) => calls.filter((c) => c.ep === 'route');
+const undoOverlap = (page) => page.evaluate(() => {
+  const u = document.getElementById('undo').getBoundingClientRect();
+  return [...document.querySelectorAll('#hudbot button')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.left < u.right && u.left < r.right && r.top < u.bottom && u.top < r.bottom; }).map((x) => x.textContent.trim());
+});
 
 test('starten vanaf het vaste vertrekpunt: geen netwerk nodig, geen Google Maps', async ({ context, page }) => {
   const { calls, err } = await setup({ context, page });
@@ -130,6 +134,10 @@ test('geweigerde GPS-toestemming: duidelijke melding, app blijft bruikbaar', asy
   await page.getByRole('button', { name: /Start wandeling/ }).click();
   await expect(hud(page)).toContainText('Little Light');
   await expect(page.locator('#hudbot .gpsline')).toContainText(/toestemming|GPS/);
+  // DD-102: zonder positie geen afslagen of "0 m", wel de afstand tot het werk
+  await expect(page.locator('#hudbot .instr')).toContainText('Volg de roze lijn');
+  await expect(page.locator('#hudbot .instr .d')).not.toHaveText(/^0 m$/);
+  await expect(page.locator('#hudbot .instr-next')).toHaveCount(0);
   expect(err.filter((e) => !/Geolocation|permission/i.test(e))).toEqual([]);
 });
 
@@ -163,6 +171,9 @@ test('gezien markeren, ongedaan maken en overslaan', async ({ context, page }) =
   await page.locator('#hudbot [data-w=seen]').click();
   await expect(hud(page)).toContainText('We Are Here');
   await expect(hud(page)).toContainText('1 van 19');
+  // DD-103: de undo-balk ligt nergens over een knop van het onderste kaartje
+  await expect(page.locator('#undo')).toBeVisible();
+  expect(await undoOverlap(page)).toEqual([]);
   await page.getByRole('button', { name: 'Ongedaan maken' }).click();
   await expect(hud(page)).toContainText('Little Light');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('alf15-state')).seen.hope)).toBeUndefined();
@@ -203,6 +214,11 @@ test('pauzeren en hervatten; wandeling beëindigen', async ({ context, page }) =
   await page.getByRole('button', { name: 'Beëindig wandeling' }).click();
   await page.getByRole('button', { name: /Zeker weten/ }).click();
   await expect(page.locator('#walkempty')).toContainText('Nog geen wandeling');
+  // DD-101: de lege staat is echt zichtbaar (niet onder de kaart) en de knoppen zijn aan te tikken
+  for (const b of await page.locator('#walkempty button').all()) {
+    await expect(b).toBeInViewport();
+    expect(await b.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })).toBe(true);
+  }
   expect(await page.evaluate(() => localStorage.getItem('alf15-walk'))).toBeNull();
 });
 
