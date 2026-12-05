@@ -5,17 +5,28 @@ const { test, expect } = require('@playwright/test');
 
 const MIN_TAP = 40; // px; Apple adviseert 44, Material 48. Onder 40 is echt te klein.
 
-/** Laadt de site schoon en verzamelt JS-fouten. Kaarttegels van internet tellen niet mee. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+/** Laadt de site schoon en verzamelt JS-fouten. Kaarttegels worden lokaal beantwoord (snel en geen belasting van OSM). */
 async function open(page) {
   const fouten = [];
   page.on('pageerror', (e) => fouten.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/tile|openstreetmap|Failed to load resource/i.test(m.text())) fouten.push(m.text()); });
+  await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+  await page.route('https://valhalla1.openstreetmap.de/**', (r) => r.abort());
   await page.goto('/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.locator('#lmap.leaflet-container')).toBeVisible();
-  await expect(page.locator('#arts .art').first()).toBeVisible();
+  await expect(page.locator('#route h2')).toBeVisible();
   return fouten;
+}
+
+/** Opent het eerste kunstwerk via de lijst van de gekozen route. */
+async function openArt(page) {
+  await page.locator('#route summary', { hasText: 'kunstwerken op deze route' }).click();
+  await page.locator('#route .vb').first().click();
+  await expect(page.locator('#sheet')).toHaveClass(/open/);
 }
 
 /** Vangt ook het verborgen geval: overflow-x:clip verbergt de scrollbalk, maar Chrome op Android
@@ -42,7 +53,7 @@ test('startpagina: geen fouten, geen horizontaal scrollen, kaart bruikbaar', asy
 test('knoppen zijn groot genoeg om met een vinger te raken', async ({ page }) => {
   await open(page);
   const teKlein = await page.evaluate((min) => {
-    const sel = '#chips button, .zoom button, #filters button, #arts .art, .placebar button';
+    const sel = '#chips button, .zoom button, .tab, #route .seg span, #route button, #planopen, .placebar button';
     return [...document.querySelectorAll(sel)]
       .filter((el) => el.offsetParent !== null)
       .map((el) => ({ el: (el.id ? '#' + el.id : el.className) + ' ' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 20), ...el.getBoundingClientRect().toJSON() }))
@@ -54,9 +65,8 @@ test('knoppen zijn groot genoeg om met een vinger te raken', async ({ page }) =>
 
 test('kunstwerk openen: paneel past op het scherm en sluit weer', async ({ page }, info) => {
   const fouten = await open(page);
-  await page.locator('#arts .art').first().click();
+  await openArt(page);
   const sheet = page.locator('#sheet');
-  await expect(sheet).toHaveClass(/open/);
   await page.waitForTimeout(400); // animatie
   await geenHorizontaalScrollen(page);
 
@@ -83,6 +93,7 @@ test('route kiezen werkt', async ({ page }) => {
 
 test('kaart laat altijd een strook vrij om de pagina te scrollen', async ({ page }) => {
   await open(page);
+  test.skip(page.viewportSize().width >= 900, 'op desktop staat de kaart naast het zijpaneel');
   const { kaart, vh } = await page.evaluate(() => ({ kaart: document.getElementById('map').getBoundingClientRect().height, vh: innerHeight }));
   // Wie met de vinger over de kaart veegt, verschuift de kaart. Er moet dus scherm over zijn om de pagina te pakken.
   expect(vh - kaart, `kaart is ${Math.round(kaart)}px hoog op een scherm van ${vh}px`).toBeGreaterThanOrEqual(96);
@@ -90,8 +101,7 @@ test('kaart laat altijd een strook vrij om de pagina te scrollen', async ({ page
 
 test('kunstwerkpaneel: belangrijkste knoppen zonder scrollen in beeld', async ({ page }) => {
   await open(page);
-  await page.locator('#arts .art').first().click();
-  await expect(page.locator('#sheet')).toHaveClass(/open/);
+  await openArt(page);
   await page.waitForTimeout(400);
   await expect(page.locator('#sheet [data-act="seen"]'), '"Markeer als gezien" valt buiten het paneel').toBeInViewport({ ratio: 1 });
   const { onder, sheetOnder } = await page.evaluate(() => ({
@@ -113,8 +123,7 @@ test('kaartknoppen hebben even grote iconen', async ({ page }) => {
 
 test('pin van het geopende kunstwerk blijft zichtbaar boven het paneel', async ({ page }) => {
   await open(page);
-  await page.locator('#arts .art').first().click();
-  await expect(page.locator('#sheet')).toHaveClass(/open/);
+  await openArt(page);
   await page.waitForTimeout(1200); // paneel-animatie, scrollen en kaartanimatie
   const r = await page.evaluate(() => {
     const pin = document.querySelector('.pin .sel')?.getBoundingClientRect();
@@ -125,4 +134,42 @@ test('pin van het geopende kunstwerk blijft zichtbaar boven het paneel', async (
   });
   expect(r.fout).toBeUndefined();
   expect(r.zichtbaar, `pin op (${r.x}, ${r.y}) ligt onder iets anders of buiten beeld (scherm ${r.vh}px hoog)`).toBe(true);
+});
+
+test('logboek: lijst, voortgang en filters', async ({ page }, info) => {
+  const fouten = await open(page);
+  await page.locator('.tab[data-tab=logboek]').click();
+  await expect(page.locator('#arts .art')).toHaveCount(20); // 19 werken + "toevoegen"
+  await expect(page.locator('#progtxt')).toHaveText('0 van 19 gezien');
+  await geenHorizontaalScrollen(page);
+  await page.screenshot({ path: info.outputPath('logboek.png') });
+  expect(fouten).toEqual([]);
+});
+
+test('wandelmodus: kaart, kaartjes en knoppen passen zonder overlap', async ({ page }, info) => {
+  const fouten = await open(page);
+  await page.getByRole('button', { name: /^Start wandeling/ }).click();
+  await expect(page.locator('#hudtop')).toContainText('Little Light');
+  await page.waitForTimeout(500);
+  await geenHorizontaalScrollen(page);
+  const r = await page.evaluate(() => {
+    const t = document.getElementById('hudtop').getBoundingClientRect(), b = document.getElementById('hudbot').getBoundingClientRect();
+    const acts = [...document.querySelectorAll('#hudbot .act')].map((a) => a.getBoundingClientRect()).map((x) => Math.min(x.width, x.height));
+    return { overlap: t.bottom > b.top, gap: b.top - t.bottom, minAct: Math.min(...acts), desktop: innerWidth >= 900 };
+  });
+  expect(r.overlap, 'bovenste en onderste kaartje overlappen').toBe(false);
+  if (!r.desktop) expect(r.gap, 'te weinig kaart zichtbaar tussen de kaartjes').toBeGreaterThanOrEqual(60);
+  expect(r.minAct, 'actieknop kleiner dan 44 px').toBeGreaterThanOrEqual(44);
+  await expect(page.locator('#hudbot [data-w=seen]')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('wandel.png') });
+  expect(fouten).toEqual([]);
+});
+
+test('persoonlijke route: instellingen passen en zijn te bedienen', async ({ page }, info) => {
+  const fouten = await open(page);
+  await page.locator('#planopen').click();
+  await expect(page.locator('#planner')).toBeVisible();
+  await geenHorizontaalScrollen(page);
+  await page.locator('#planner').screenshot({ path: info.outputPath('planner.png') });
+  expect(fouten).toEqual([]);
 });
