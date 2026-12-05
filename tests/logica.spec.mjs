@@ -4,7 +4,7 @@ import { plan, pathLen, improve, kmhToMps } from '../js/route-optimizer.js';
 import { NAV, project, step, hav, currentManeuver, arriveRadius } from '../js/navigation.js';
 import * as WS from '../js/walk-state.js';
 import { GEO } from '../js/geodata.js';
-import { decodePolyline } from '../js/routing.js';
+import { decodePolyline, outgoing, setFixedPoints } from '../js/routing.js';
 import { encode } from './helpers.mjs';
 
 const idx = Object.fromEntries(GEO.ids.map((id, i) => [id, i]));
@@ -142,4 +142,10 @@ test('vooraf berekende gegevens zijn compleet en realistisch', () => {
   for (const id of ARTS) expect(GEO.visit[id]).toHaveLength(2);
   // Matrix compleet: tussen alle vaste punten is een looproute.
   for (const row of GEO.matrix.m) for (const d of row) expect(d).not.toBeNull();
+});
+
+test('privacy: alleen vaste punten gaan precies naar de routedienst, de rest op 4 decimalen', () => {
+  setFixedPoints([GEO.visit.cs]);
+  expect(outgoing(GEO.visit.cs)).toEqual([+GEO.visit.cs[0].toFixed(6), +GEO.visit.cs[1].toFixed(6)]);
+  expect(outgoing([52.3712345, 4.9012345])).toEqual([52.3712, 4.9012]);
 });

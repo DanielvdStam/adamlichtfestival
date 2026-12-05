@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#0c1416">
 <title>Lichtfestival wandelgids · alle 19 werken, gratis</title>
 <meta name="description" content="Gratis wandelgids voor Amsterdam Light Festival editie 15: kaart, looproutes met GPS, je eigen route en een logboek.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;800&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" integrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSAcSUIUOseddDm0cxnGQzxIR7vJgsLZbdLE3w==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<!-- Alles van eigen domein: geen verzoeken naar Google of een CDN bij het laden (privacy). -->
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-tab="ontdek">
@@ -118,7 +120,7 @@
 <div class="vh" id="live" aria-live="polite"></div>
 <input type="file" id="fileIn" accept="image/*" multiple hidden>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/data.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

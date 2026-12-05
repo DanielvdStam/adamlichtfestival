@@ -81,7 +81,18 @@ async function call(endpoint, body, { signal } = {}) {
   return j;
 }
 
-const loc = (p, type = 'break') => ({ lat: +p[0].toFixed(6), lon: +p[1].toFixed(6), type });
+/* Privacy: alleen bekende, vaste punten (kijkplekken, stations) gaan precies mee. Elk ander punt, zoals je
+   GPS-locatie of een plek die je op de kaart tikt, wordt afgerond op 4 decimalen (± 10 m): genoeg voor een
+   looproute, minder precies dan waar je staat. */
+const fixed = new Set();
+export function setFixedPoints(points) { fixed.clear(); for (const p of points) if (p) fixed.add(p[0].toFixed(6) + ',' + p[1].toFixed(6)); }
+export const PRIVACY_DECIMALS = 4;
+export function outgoing(p) {
+  const exact = fixed.has(p[0].toFixed(6) + ',' + p[1].toFixed(6));
+  const d = exact ? 6 : PRIVACY_DECIMALS;
+  return [+p[0].toFixed(d), +p[1].toFixed(d)];
+}
+const loc = (p, type = 'break') => { const [lat, lon] = outgoing(p); return { lat, lon, type }; };
 
 // De openbare server accepteert maximaal 10 punten per routeaanvraag.
 export const ROUTE_MAX_POINTS = 10;

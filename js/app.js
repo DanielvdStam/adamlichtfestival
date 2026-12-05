@@ -61,6 +61,7 @@ $('zin').onclick = () => map.zoomIn();
 $('zout').onclick = () => map.zoomOut();
 $('zreset').onclick = () => fitCurrent();
 
+routing.setFixedPoints([...Object.values(GEO.visit), ...POI.map((p) => p.p)]);
 const routeGeo = (id, rev) => GEO.routes[id + (rev ? '-terug' : '')];
 const legsLine = (legs) => legs.flatMap((l) => l.shape);
 

@@ -6,7 +6,7 @@ Context voor Claude Code. Dit project begon in een claude.ai-chat op 4 december 
 Een gratis, statische website met een interactieve kaart van **Amsterdam Light Festival, editie 15** (26 nov 2026 – 17 jan 2027, elke avond 16:30–23:00, op 31 dec tot 21:00). Aanleiding: de officiële route-app kost € 7,99. Eigenaar: Daniel (Nederlandstalig, ervaren front-end developer). Antwoord in het Nederlands.
 
 ## Structuur
-Statische site (GitHub Pages), vanilla JS als ES-modules, Leaflet 1.9.4 via cdnjs. Ontwerp: `design/DESIGN.md`, routering: `design/ROUTING.md`.
+Statische site (GitHub Pages), vanilla JS als ES-modules, Leaflet 1.9.4 en de lettertypen (Syne, Inter) staan lokaal in `vendor/` en `fonts/`: bij het laden gaan er geen verzoeken naar Google of een CDN. Ontwerp: `design/DESIGN.md`, routering: `design/ROUTING.md`.
 - `index.html`: opmaak; drie panelen (Ontdek, Wandel, Logboek), één gedeelde kaart, onderbalk.
 - `css/app.css`: alle CSS, tokens bovenaan (`:root`).
 - `js/data.js`: `SRC`, `ART` (19 kunstwerken), `POI` (CS + metro's), `INFO`, `ORPHANS`, routes `R` (`from`/`to` = POI-id, `via` = kunstwerken in festivalvolgorde). Klassiek script, ook `require`-baar voor Node.

@@ -209,3 +209,14 @@ test('cijferrij van route en routevoorstel past zonder overlap', async ({ page }
   await page.locator('#propcard .stats').screenshot({ path: info.outputPath('stats-voorstel.png') });
   expect(fouten).toEqual([]);
 });
+
+/** Privacy: bij het laden alleen verzoeken naar het eigen domein en de kaarttegels van OpenStreetMap. */
+test('bij het laden geen verzoeken naar Google, een CDN of de routedienst', async ({ page }) => {
+  const hosts = new Set();
+  page.on('request', (r) => hosts.add(new URL(r.url()).host));
+  await open(page);
+  await page.evaluate(() => document.fonts.ready);
+  const vreemd = [...hosts].filter((h) => h && !/^localhost(:\d+)?$/.test(h) && !/(^|\.)tile\.openstreetmap\.org$/.test(h));
+  expect(vreemd).toEqual([]);
+  expect(await page.evaluate(() => document.fonts.check('800 20px Syne') && document.fonts.check('400 16px Inter'))).toBe(true);
+});
